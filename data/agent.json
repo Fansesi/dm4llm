@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "thoughts": {
+      "type": "string"
+    },
+    "dialogue": {
+      "type": "string"
+    },
+    "action": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "thoughts",
+    "dialogue",
+    "action"
+  ]
+}
