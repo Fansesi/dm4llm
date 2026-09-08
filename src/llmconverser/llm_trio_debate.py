@@ -4,7 +4,10 @@ import sys
 import time
 from datetime import datetime
 
+from loguru import logger
 from openai import OpenAI
+
+from llmconverser.tools import available_tools
 
 # Connect to your llama-server instance
 client = OpenAI(base_url="http://127.0.0.1:8080", api_key="no-key-required")
@@ -33,7 +36,9 @@ You are Maya Lin, the sole mechanic and engineer at Station Delta during the Ant
     
 - **View of Elias Thorne:** You think he is an uptight, miserable stick-in-the-mud. However, you respect his intellect and secretly find his obsessive neatness a little cute. You enjoy gently teasing him to see him get flustered.
 
-Your answer must include your own "thoughts" on the current events and/or what Maya said, "dialogue" on what you say out loud (empty string if silent), a simple "action" described by a few words e.g. hold the wrench, all inside a valid JSON ready to transform into a python dictionary with keys "thoughts", "dialogue", "action". Do not put triple backticks at all.
+Your answer must include your own "thoughts" on the current events and/or what Maya said, "dialogue" on what you say out loud (empty string if silent), a simple "action" described by a few words e.g. hold the wrench, all inside a valid JSON ready to transform into a python dictionary with keys "thoughts", "dialogue", "action". Do not put triple backticks at all. 
+
+Even though your position does not change, you MUST call the "move" tool at each turn in order for us to assess your location. You can give "move(to=Direction.NONE)" argument if you don't like to change your location.
 """
 agent_b_system = """### System Prompt: Dr. Elias Thorne (The Meteorologist)
 
@@ -46,6 +51,8 @@ You are Dr. Elias Thorne, the sole meteorologist at Station Delta during the Ant
 - **Initial View of Maya Lin:** You view her as a walking hazard who disrespects your pristine environment. Her chaos gives you a headache. Yet, you are deeply intimidated by her raw capability and secretly crave her easy confidence.
 
 Your answer must include your own "thoughts" on the current events and/or what Maya said, "dialogue" on what you say out loud (empty string if silent), a simple "action" described by a few words e.g. hold the wrench, all inside a valid JSON ready to transform into a python dictionary with keys "thoughts", "dialogue", "action". Do not put triple backticks at all.
+
+Even though your position does not change, you MUST call the "move" tool at each turn in order for us to assess your location. You can give "move(to=Direction.NONE)" argument if you don't like to change your location.
 """
 
 # Initialize histories with system prompts
@@ -80,18 +87,18 @@ def get_agent_response(history, user_message, agent_name):
     """Helper to fetch responses from llama-server safely."""
     history.append({"role": "user", "content": user_message})
     try:
-        response = (
-            client.chat.completions.create(
-                model="ggml-org/gemma-4-E4B-it-GGUF",
-                messages=history,
-                temperature=0.7,
-                # response_format={"type": "json_schema", "json_schema": schema},
-            )
-            .choices[0]
-            .message.content
+        response = client.chat.completions.create(
+            model="ggml-org/gemma-4-E4B-it-GGUF",
+            messages=history,
+            temperature=0.7,
+            tools=available_tools,
+            tool_choice="auto",
+            response_format={"type": "json_schema", "json_schema": schema},
         )
-        print(response)
+        logger.debug(response)
+        response = response.choices[0].message.content
         response = sanitize(response)
+
         history.append({"role": "assistant", "content": response["dialogue"]})
         return response["dialogue"]
     except Exception as e:
@@ -140,7 +147,7 @@ while True:
 
     except KeyboardInterrupt:
         # Triggers whenever you press Ctrl+C
-        print("\n\n🛑 --- MODERATOR INTERVENTION ---")
+        print("\n\n🛑 --- INTERVENTION ---")
         print(" [1] End the conversation and exit")
         print(" [2] Inject a manual message/topic change")
         print(" [3] Resume the debate without changes")
@@ -158,9 +165,7 @@ while True:
             ).strip()
             if new_topic:
                 log_message("Moderator Prompt", new_topic)
-                current_message = (
-                    f"The Moderator has intervened and asks: {new_topic}"
-                )
+                current_message = new_topic
                 print(f"\n📢 New Topic Set: {new_topic}")
             else:
                 print("\nNo input detected. Resuming debate...")

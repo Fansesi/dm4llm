@@ -1,0 +1,132 @@
+import json
+
+from loguru import logger
+from openai import OpenAI
+
+from llmconverser.tools import initialize_tool_manager
+
+
+class LLMClient:
+    def __init__(self):
+        self.schema = {
+            "schema": {
+                "type": "object",
+                "properties": {
+                    "thoughts": {"type": "string"},
+                    "dialogue": {"type": "string"},
+                    "affinity_delta": {
+                        "type": "integer",
+                        # TODO(burak): magic for now, no idea how it'll turn out
+                        "maximum": 3,
+                        "minimum": -3,
+                    },
+                },
+                "required": ["thoughts", "dialogue", "affinity_delta"],
+                "additionalProperties": False,
+            }
+        }
+
+        logger.info(
+            "Initializing OpenAI client bound to local llama.cpp server."
+        )
+
+        self.client = OpenAI(
+            base_url="http://127.0.0.1:8080", api_key="no-key-required"
+        )
+        self.tm = initialize_tool_manager()
+
+    def generate_structured(self, history: list, actor_name: str):
+        try:
+            response = self.client.chat.completions.create(
+                model="ggml-org/gemma-4-E4B-it-GGUF",
+                messages=history,
+                temperature=0.7,
+                response_format={
+                    "type": "json_schema",
+                    "json_schema": self.schema,
+                },
+                user=actor_name,  # this is not strictly necessary though helps
+            )
+
+            logger.debug(f"Raw response:\n{response}")
+            answer = sanitize(response.choices[0].message.content)
+
+            # TODO(burak): well, what about inner thoughts we ask in json, right?
+            # We should be able to extract relationship information inside them.
+            history.append({"role": "assistant", "content": answer["dialogue"]})
+        except Exception as e:
+            logger.error(f"Error contacting server: {e}")
+
+    def generate_tool(self, history: list, actor_name: str):
+        try:
+            response = self.client.chat.completions.create(
+                model="ggml-org/gemma-4-E4B-it-GGUF",
+                messages=history,
+                temperature=0.7,
+                tools=self.available_tools,
+                tool_choice="auto",
+                user=actor_name,  # this is not strictly necessary though helps
+            )
+            logger.debug(f"Raw response:\n{response}")
+            message = response.choices[0].message
+            if not message.tool_calls:
+                logger.warning(
+                    "Expecting tool calls, didn't get any. Check response output in debug."
+                )
+                return
+
+            logger.debug(
+                f"Tool calls requested by model. Total calls: {len(message.tool_calls)}"
+            )
+            tool_responses = self.tm.execute_tool_calls(message)
+
+            # gemma4's tool call response template, see: https://ai.google.dev/gemma/docs/capabilities/text/function-calling-gemma4
+            history.append(
+                {
+                    "role": "assistant",
+                    "tool_calls": message.tool_calls,
+                    "tool_responses": tool_responses,
+                }
+            )
+
+        except Exception as e:
+            logger.error(f"Error contacting server: {e}")
+            return
+
+
+class Actor:
+    def __int__(self, client: LLMClient, name: str, system: str):
+        self.client = client
+        self.name = name
+        self.system = system
+        self.history = []
+        self.location: tuple = (0, 0)
+
+    def answer_structured(self, user_content: str):
+        self.history.append({"role": "user", "content": user_content})
+        response = self.client.generate_structured(self.history, self.name)
+
+    @property
+    def total_tool_call_num():
+        raise NotImplementedError
+
+    @property
+    def total_actor_response_num():
+        raise NotImplementedError
+
+    @property
+    def total_dm_response_num():
+        raise NotImplementedError
+
+
+def sanitize(response: str):
+    sanitized_string = response.strip().replace("\\'", "'")
+    return json.loads(sanitized_string)
+
+
+def create_actors():
+    client = LLMClient()
+    maya = Actor(client=client, name="Maya")
+    elias = Actor(client=client, name="Elias")
+
+    return (maya, elias)
