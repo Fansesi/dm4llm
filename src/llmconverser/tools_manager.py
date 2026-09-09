@@ -1,7 +1,9 @@
 import inspect
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any, get_type_hints
 
 from loguru import logger
@@ -39,6 +41,40 @@ class Tool:
         return self.func(*args, **kwargs)
 
 
+def _parse_docstring_args(docstring: str) -> dict[str, str]:
+    """Extract a lightweight Google-style 'Args:' section from a docstring.
+
+    Each argument is documented on its own indented line as 'name: text'.
+    Wrapped continuation lines are appended to the current argument. Parsing
+    stops at the first non-indented line after the section (e.g. 'Returns:').
+    """
+    descriptions: dict[str, str] = {}
+    if not docstring:
+        return descriptions
+
+    lines = docstring.splitlines()
+    in_args = False
+    current: str | None = None
+    for raw in lines:
+        stripped = raw.strip()
+        if not in_args:
+            if stripped == "Args:":
+                in_args = True
+            continue
+        if not stripped:
+            continue
+        if raw and not raw[0].isspace():
+            break
+
+        match = re.match(r"(\w+):\s*(.*)", stripped)
+        if match:
+            current = match.group(1)
+            descriptions[current] = match.group(2)
+        elif current is not None:
+            descriptions[current] += " " + stripped
+    return descriptions
+
+
 class ToolManager:
     def __init__(self):
         self._tools: dict[str, Tool] = {}
@@ -52,8 +88,11 @@ class ToolManager:
 
         def decorator(func: Callable) -> Callable:
             tool_name = name or func.__name__
-            tool_desc = (description or inspect.getdoc(func) or "").strip()
-            schema = self._generate_schema(func)
+            docstring = inspect.getdoc(func) or ""
+            tool_desc = (description or docstring).strip()
+            schema = self._generate_schema(
+                func, _parse_docstring_args(docstring)
+            )
 
             tool = Tool(
                 name=tool_name,
@@ -93,15 +132,51 @@ class ToolManager:
         if name not in self._tools:
             raise KeyError(f"Tool '{name}' not found.")
 
+        tool = self._tools[name]
         kwargs = (
             json.loads(arguments_json)
             if isinstance(arguments_json, str)
-            else arguments_json
+            else dict(arguments_json)
         )
-        return self._tools[name](**kwargs)
+        kwargs = self._coerce_arguments(tool.func, kwargs)
+        return tool(**kwargs)
 
-    def _generate_schema(self, func: Callable) -> dict[str, Any]:
+    def _coerce_arguments(
+        self, func: Callable, kwargs: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Coerce incoming JSON values to the tool's annotated parameter types."""
+        type_hints = get_type_hints(func)
+        coerced = dict(kwargs)
+        for key, value in kwargs.items():
+            expected = type_hints.get(key)
+            if expected is not None:
+                coerced[key] = self._coerce_value(value, expected)
+        return coerced
+
+    def _coerce_value(self, value: Any, expected: type) -> Any:
+        """Map a string/int onto an Enum member when the annotation expects one."""
+        if isinstance(expected, type) and issubclass(expected, Enum):
+            if isinstance(value, str):
+                for member in expected:
+                    if member.name == value:
+                        return member
+                for member in expected:
+                    if member.name.lower() == value.lower():
+                        return member
+                # Leave unmatched values untouched so the tool can explain them.
+                return value
+            if isinstance(value, int):
+                try:
+                    return expected(value)
+                except ValueError:
+                    return value
+        return value
+
+    def _generate_schema(
+        self, func: Callable, param_descriptions: dict[str, str] | None = None
+    ) -> dict[str, Any]:
         """Extracts signature and type annotations to build JSON schema."""
+        param_descriptions = param_descriptions or {}
         sig = inspect.signature(func)
         type_hints = get_type_hints(func)
 
@@ -121,9 +196,17 @@ class ToolManager:
                 continue
 
             param_type = type_hints.get(param_name, str)
-            json_type = TYPE_MAP.get(param_type, "string")
+            if isinstance(param_type, type) and issubclass(param_type, Enum):
+                param_meta: dict[str, Any] = {
+                    "type": "string",
+                    "enum": [member.name for member in param_type],
+                }
+            else:
+                param_meta = {"type": TYPE_MAP.get(param_type, "string")}
 
-            param_meta: dict[str, Any] = {"type": json_type}
+            description = param_descriptions.get(param_name)
+            if description:
+                param_meta["description"] = description
 
             if param.default is inspect.Parameter.empty:
                 required.append(param_name)

@@ -1,7 +1,7 @@
 from dataclasses import field
 from enum import IntFlag, auto
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from llmconverser.actor import Actor
 
@@ -64,7 +64,7 @@ class Item(BaseModel):
 
 
 class Inventory(BaseModel):
-    items: dict[str, Item]
+    items: dict[str, Item] = field(default_factory=dict)
 
     @property
     def weight(self) -> float:
@@ -84,10 +84,27 @@ class Inventory(BaseModel):
         return self.items.get(item)
 
 
+class ItemState(BaseModel):
+    """Mutable, persistent state of a single item in the world.
+
+    Kept separately from Item (keyed by item id on the DungeonMaster) because
+    Item objects are copied around as they change hands between rooms and
+    inventories, so storing mutable state on the Item itself would be fragile.
+    """
+
+    powered_on: bool = False
+    open: bool = False
+    locked: bool = False
+    functional: bool = True
+    used: bool = False
+
+
 class Room(BaseModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
     id: str
     includes: list[Item]
-    grid: tuple[int]
+    grid: tuple[int, ...] = field(default_factory=tuple)
     people: list[Actor] = field(default_factory=list)
 
     @property
@@ -117,6 +134,18 @@ class Map(BaseModel):
     def remove_room(self, x: int, y: int) -> None:
         """Removes a room from the grid if it exists."""
         self.rooms.pop((x, y), None)
+
+    def coord_of(self, room_id: str) -> tuple[int, int] | None:
+        """Returns the (x, y) coordinate of a room by its id, or None."""
+        for (x, y), room in self.rooms.items():
+            if room.id == room_id:
+                return (x, y)
+        return None
+
+    def neighbors(self, x: int, y: int) -> list[tuple[int, int]]:
+        """Coordinates of existing rooms orthogonally adjacent to (x, y)."""
+        candidates = ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1))
+        return [coord for coord in candidates if coord in self.rooms]
 
 
 def initialize_map():

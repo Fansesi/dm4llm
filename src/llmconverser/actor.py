@@ -3,7 +3,6 @@ import json
 from loguru import logger
 from openai import OpenAI
 
-from llmconverser.structures import Inventory
 from llmconverser.tools_manager import TM
 
 
@@ -54,7 +53,7 @@ class LLMClient:
             logger.error(f"Error contacting server: {e}")
             return None
 
-    def generate_tool(self, history: list, actor):
+    def generate_tool(self, history: list, actor, dm):
         try:
             response = self.client.chat.completions.create(
                 model="ggml-org/gemma-4-E4B-it-GGUF",
@@ -72,7 +71,9 @@ class LLMClient:
                 )
                 return (None, None)
 
-            tool_responses = self.tm.execute_tool_calls(message, actor)
+            tool_responses = TM.execute_tool_calls(
+                message.tool_calls, actor, dm
+            )
             return (response, tool_responses)
 
         except Exception as e:
@@ -81,24 +82,34 @@ class LLMClient:
 
 
 class Actor:
-    def __int__(self, client: LLMClient, name: str, system: str):
+    def __init__(self, client: LLMClient, name: str, system: str = ""):
+        # Imported lazily to break the structures <-> actor import cycle.
+        from llmconverser.structures import Inventory
+
         self.client = client
         self.name = name
         self.system = system
         self.inventory = Inventory()
         self.history = []
         self.location: tuple = (0, 0)
+        self.affinity = 0
 
         self._retry_count = 3
+        self._tool_call_num = 0
+        self._actor_response_num = 0
+        self._dm_response_num = 0
 
     def answer_structured(self, user_content: str):
         self.history.append({"role": "user", "content": user_content})
+        self._dm_response_num += 1
 
         for _ in range(self._retry_count):
             try:
                 response = self.client.generate_structured(
                     self.history, self.name
                 )
+                if response is None:
+                    continue
                 sanitized_answer = sanitize(response.choices[0].message.content)
 
                 # TODO(burak): well, what about inner thoughts we ask in json, right?
@@ -109,18 +120,22 @@ class Actor:
                         "content": sanitized_answer["dialogue"],
                     }
                 )
-                break
+                self._actor_response_num += 1
+                return
             except Exception as e:
                 logger.error(f"Error: {e}")
 
-    def answer_tool(self, user_content: str):
+    def answer_tool(self, user_content: str, dm):
         self.history.append({"role": "user", "content": user_content})
+        self._dm_response_num += 1
 
         for _ in range(self._retry_count):
             try:
                 response, tool_responses = self.client.generate_tool(
-                    self.history, self.name
+                    self.history, self, dm
                 )
+                if response is None or tool_responses is None:
+                    continue
 
                 # gemma4's tool call response template
                 # see: https://ai.google.dev/gemma/docs/capabilities/text/function-calling-gemma4
@@ -131,21 +146,26 @@ class Actor:
                         "tool_responses": tool_responses,
                     }
                 )
-                break
+                self._actor_response_num += 1
+                self._tool_call_num += len(tool_responses)
+                return
             except Exception as e:
                 logger.error(f"Error: {e}")
 
     @property
-    def total_tool_call_num():
-        raise NotImplementedError
+    def total_tool_call_num(self) -> int:
+        """Number of tool calls this actor has made."""
+        return self._tool_call_num
 
     @property
-    def total_actor_response_num():
-        raise NotImplementedError
+    def total_actor_response_num(self) -> int:
+        """Number of responses this actor has produced."""
+        return self._actor_response_num
 
     @property
-    def total_dm_response_num():
-        raise NotImplementedError
+    def total_dm_response_num(self) -> int:
+        """Number of prompts this actor has received from the DM."""
+        return self._dm_response_num
 
 
 def sanitize(response: str):
@@ -155,7 +175,12 @@ def sanitize(response: str):
 
 def create_actors():
     client = LLMClient()
-    maya = Actor(client=client, name="Maya")
-    elias = Actor(client=client, name="Elias")
+    system = (
+        "You are a crew member aboard Station Delta, an Antarctic research "
+        "station. Observe your surroundings and act through the available "
+        "tools to keep the station running and cooperate with the other crew."
+    )
+    maya = Actor(client=client, name="Maya", system=system)
+    elias = Actor(client=client, name="Elias", system=system)
 
     return (maya, elias)

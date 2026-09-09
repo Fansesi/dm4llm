@@ -1,3 +1,6 @@
+from llmconverser import (
+    tools,  # noqa: F401  (importing registers tools with TM)
+)
 from llmconverser.actor import create_actors
 from llmconverser.dm import initialize_dungeon_master
 
@@ -7,15 +10,18 @@ def main():
     maya, elias = create_actors()
     dm = initialize_dungeon_master()
 
+    dm.register_actor(maya)
+    dm.register_actor(elias)
+
     # gameplay loop:
     while True:
         try:
             # DM - Maya - DM - Elias
-            dm_maya_query = dm.compose_query(maya)
-            response = maya.answer(dm_maya_query)
+            maya.answer_tool(dm.compose_for_tool_call(maya), dm)
+            elias.answer_tool(dm.compose_for_tool_call(elias), dm)
 
         except KeyboardInterrupt:
-            pass
+            break
 
 
 if __name__ == "__main__":

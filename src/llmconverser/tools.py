@@ -10,7 +10,15 @@ from llmconverser.tools_manager import TM
 
 @TM.register()
 def get_weather(location: str, unit: str = "celsius") -> str:
-    """Mock implementation of the target tool."""
+    """Ask an external weather service for the current conditions.
+
+    Use this whenever you need live weather information, for example before
+    going outside. The reply is a short JSON document.
+
+    Args:
+        location: Name of the place to query, e.g. "Station Delta".
+        unit: Temperature unit to report in, either "celsius" or "fahrenheit".
+    """
     logger.debug(
         f"Executing get_weather for location='{location}' in unit='{unit}'"
     )
@@ -25,28 +33,225 @@ def get_weather(location: str, unit: str = "celsius") -> str:
     )
 
 
+## Internal helpers (not exposed to the LLM)
+def _current_room(actor, dm):
+    """The room the actor currently stands in, if any."""
+    return dm.map.get_room(*actor.location)
+
+
+def _find_item(item_id, actor, dm):
+    """Resolve an item the actor can reach: inventory first, then the room.
+
+    Returns a (item, source) pair, where source is either "inventory" or
+    "room". Returns (None, None) when the item is not within reach.
+    """
+    item = actor.inventory.get(item_id)
+    if item is not None:
+        return item, "inventory"
+
+    room = _current_room(actor, dm)
+    if room is not None:
+        for present in room.includes:
+            if present.id == item_id:
+                return present, "room"
+
+    return None, None
+
+
+def _coerce_action(value):
+    """Normalise an Action member, its name or int value into an Action.
+
+    Returns None when the value does not map to a known Action.
+    """
+    if isinstance(value, Action):
+        return value
+
+    if isinstance(value, str):
+        wanted = value.strip().upper()
+        for member in Action:
+            if member.name == wanted:
+                return member
+        return None
+
+    if isinstance(value, int):
+        try:
+            return Action(value)
+        except ValueError:
+            return None
+
+    return None
+
+
+def _state_summary(state):
+    parts = []
+    parts.append("powered on" if state.powered_on else "powered off")
+    parts.append("open" if state.open else "closed")
+    if state.locked:
+        parts.append("locked")
+    parts.append("in working order" if state.functional else "broken")
+    if state.used:
+        parts.append("already used")
+    return f"It is currently {', '.join(parts)}."
+
+
 ## Perception Tools
 @TM.register()
-def examine_surroundings(actor: Actor, dm: DungeonMaster):
-    return dm.explain_room(dm.map.get_room(actor.location))
+def examine_surroundings(actor: Actor, dm: DungeonMaster) -> str:
+    """Look around your current location and learn what is around you.
+
+    Use this to survey the room you are in: its name, the items it holds, any
+    other crew members present and the neighbouring rooms you could walk to.
+    """
+    room = _current_room(actor, dm)
+    if room is None:
+        return "You are lost and cannot make out where you are."
+    return dm.describe_surroundings(actor)
 
 
 ## Inventory
 @TM.register()
 def interact_with(
     item_id: str, action_type: Action, actor: Actor, dm: DungeonMaster
-):
-    raise NotImplementedError
+) -> str:
+    """Act on an item that is physically near you or that you are carrying.
+
+    The item must be lying in your current room or already in your inventory.
+    Depending on the action, the item is picked up, put down, inspected, read,
+    switched on or off, opened, closed, unlocked, used, repaired or sabotaged.
+    Items you carry stay with you when you move between rooms.
+
+    Args:
+        item_id: Unique id of the target item, e.g. "item_wrench".
+        action_type: What to do with the item. One of "TAKE", "DROP",
+            "INSPECT", "READ", "TURN_ON", "TURN_OFF", "OPEN", "CLOSE",
+            "UNLOCK", "USE", "FIX" or "SABOTAGE".
+    """
+    item, source = _find_item(item_id, actor, dm)
+    if item is None:
+        return (
+            f"You cannot find '{item_id}' here or on yourself. Only items "
+            "in the current room or in your inventory can be interacted with."
+        )
+
+    action = _coerce_action(action_type)
+    if action is None:
+        choices = ", ".join(member.name for member in Action)
+        return (
+            f"'{action_type}' is not a supported action here. "
+            f"Choose one of: {choices}."
+        )
+
+    name = item.name
+    room = _current_room(actor, dm)
+
+    state = dm.item_state(item.id)
+
+    if action == Action.TAKE:
+        if source == "inventory":
+            return f"You are already carrying the {name}."
+        if room is None:
+            return "You cannot take anything while you are lost."
+        room.includes.remove(item)
+        actor.inventory.add(item)
+        return (
+            f"You pick up the {name} and store it in your inventory "
+            f"(total carried weight: {actor.inventory.weight:.1f} kg)."
+        )
+
+    if action == Action.DROP:
+        if source != "inventory":
+            return (
+                f"The {name} is not in your inventory, "
+                "so there is nothing to drop."
+            )
+        if room is None:
+            return "You cannot drop anything while you are lost."
+        actor.inventory.remove(item)
+        room.includes.append(item)
+        return f"You set the {name} down here in {room.name}."
+
+    if action == Action.INSPECT:
+        return (
+            f"You take a closer look at the {name}.\n"
+            f"{item.desc}\n{_state_summary(state)}"
+        )
+
+    if action == Action.READ:
+        return f"You read the {name}.\n{item.desc}"
+
+    if action == Action.TURN_ON:
+        if not state.functional:
+            return f"The {name} is broken and will not power on."
+        if state.powered_on:
+            return f"The {name} is already powered on."
+        state.powered_on = True
+        return f"You switch the {name} on and it hums to life."
+
+    if action == Action.TURN_OFF:
+        if not state.powered_on:
+            return f"The {name} is already switched off."
+        state.powered_on = False
+        return f"You switch the {name} off."
+
+    if action == Action.OPEN:
+        if state.open:
+            return f"The {name} is already open."
+        if state.locked:
+            return f"The {name} is locked. Unlock it before you can open it."
+        state.open = True
+        return f"You open the {name}."
+
+    if action == Action.CLOSE:
+        if not state.open:
+            return f"The {name} is already closed."
+        state.open = False
+        return f"You close the {name}."
+
+    if action == Action.UNLOCK:
+        if not state.locked:
+            return f"The {name} is not locked."
+        state.locked = False
+        return f"You unlock the {name}."
+
+    if action == Action.USE:
+        if state.used:
+            return f"You have already used the {name}."
+        state.used = True
+        return f"You use the {name}: {item.desc}"
+
+    if action == Action.FIX:
+        if state.functional:
+            return f"The {name} appears to be in working order already."
+        state.functional = True
+        return f"You repair the {name}. It is functional again."
+
+    if action == Action.SABOTAGE:
+        if not state.functional:
+            return f"The {name} is already broken."
+        state.functional = False
+        return f"You sabotage the {name}. It stops working."
+
+    return (
+        f"'{action_type}' is not supported for the {name}. Choose a valid "
+        "action such as TAKE, DROP, INSPECT, READ, USE, FIX or TURN_ON."
+    )
 
 
 @TM.register()
-def see_inventory(actor: Actor, dm: DungeonMaster):
-    explanation = "Your inventory consists of the following:\n"
+def see_inventory(actor: Actor, dm: DungeonMaster) -> str:
+    """List everything you are currently carrying.
 
-    for item in actor.inventory.items.values():
-        explanation += f"-{item.id} - {item.desc}\n"
+    Use this to recall what you have on you before taking, dropping, using or
+    giving something to another crew member.
+    """
+    items = list(actor.inventory.items.values())
+    if not items:
+        return "You are not carrying anything right now."
 
-    return explanation
+    lines = ["You are carrying:"]
+    for item in items:
+        lines.append(f"- {item.id}: {item.desc}")
+    return "\n".join(lines)
 
 
 @TM.register()
@@ -55,29 +260,90 @@ def give_item(
     character_id: str,
     actor: Actor,
     dm: DungeonMaster,
-):
-    raise NotImplementedError
+) -> str:
+    """Hand an item you are carrying to another crew member.
+
+    The other crew member must be standing in the same room as you. Use this
+    to share tools and supplies with your companion.
+
+    Args:
+        item_id: Unique id of the item to hand over, e.g. "item_wrench".
+        character_id: Name of the crew member to give it to, e.g. "maya" or
+            "elias".
+    """
+    recipient = dm.resolve_actor(character_id)
+    if recipient is None:
+        known = ", ".join(sorted(dm.actor_names()))
+        return (
+            f"There is no crew member named '{character_id}'. "
+            f"Known crew members: {known}."
+        )
+
+    if recipient is actor:
+        return "You cannot give an item to yourself."
+
+    if recipient.location != actor.location:
+        return (
+            f"{recipient.name} is not in the same room as you right now, so "
+            "you cannot hand anything over."
+        )
+
+    item = actor.inventory.get(item_id)
+    if item is None:
+        return (
+            f"You are not carrying '{item_id}'. Check your inventory to see "
+            "what you have on you."
+        )
+
+    actor.inventory.remove(item)
+    recipient.inventory.add(item)
+    return f"You hand the {item.name} to {recipient.name}."
 
 
 ## Movement
 @TM.register()
-def move_to(room_id: str, actor: Actor, dm: DungeonMaster):
-    raise NotImplementedError
+def move_to(room_id: str, actor: Actor, dm: DungeonMaster) -> str:
+    """Walk to another room of the station.
 
+    You can only move into a room directly connected to the one you are in.
+    When you arrive you receive a fresh description of your new location.
 
-# @TM.register()
-# def wait(turns: int, actor: Actor, dm: DungeonMaster):
-#     raise NotImplementedError
+    Args:
+        room_id: Unique id of the destination room, e.g. "room_central_hub".
+    """
+    return dm.move_actor(actor, room_id)
 
 
 ## Internal State
 @TM.register()
-def speak(dialogue: str, actor: Actor, dm: DungeonMaster):
-    raise NotImplementedError
+def speak(dialogue: str, actor: Actor, dm: DungeonMaster) -> str:
+    """Say something out loud so nearby crew members hear it.
+
+    Use this to talk to whoever is present in the same room, ask for help or
+    share what you have discovered.
+
+    Args:
+        dialogue: The exact words you say out loud.
+    """
+    dm.record_speech(actor, dialogue)
+    return f'You say: "{dialogue}"'
 
 
 @TM.register()
 def log_internal_state(
     thought_string: str, affinity_delta: int, actor: Actor, dm: DungeonMaster
-):
-    raise NotImplementedError
+) -> str:
+    """Record a private inner thought and how your feelings just changed.
+
+    The thought stays in your head; it is only observed by the narrator and is
+    never heard by other crew members. Use it to reason about your situation or
+    to track how your relationship with the other crew member evolves.
+
+    Args:
+        thought_string: What is going through your mind right now.
+        affinity_delta: How your affinity toward the other crew member changed,
+            an integer from -3 (much colder) to +3 (much warmer).
+    """
+    actor.affinity += affinity_delta
+    dm.record_internal(actor, thought_string, affinity_delta)
+    return "(internal note logged)"
