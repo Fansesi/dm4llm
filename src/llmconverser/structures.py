@@ -1,16 +1,10 @@
 from dataclasses import field
-from enum import IntFlag, auto
+from enum import Enum, IntFlag, auto
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
 from llmconverser.actor import Actor
-
-
-class LLMFailMessage:
-    # TODO(burak): we might want to come up with "did you mean this?"
-    # kind of thing to steer the model.
-    # Should this be an Exception?
-    pass
 
 
 class Action(IntFlag):
@@ -37,6 +31,39 @@ class Action(IntFlag):
 
 class Event(BaseModel):
     desc: str
+
+
+class TodoStatus(str, Enum):
+    """Lifecycle of an actor-assigned task.
+
+    Transitions are made only by the DungeonMaster after it verifies a task's
+    ending condition; the LLM controlling the assigned actor can never set it.
+    """
+
+    OPEN = "open"
+    DONE = "done"
+
+
+class Todo(BaseModel):
+    """A task assigned to a single actor, verified by the DungeonMaster.
+
+    The actor may inspect the task but can never mark it complete. Completion
+    is decided by the DungeonMaster once the ending condition holds.
+
+    condition may be a declarative dict (see llmconverser.conditions) or a
+    callable accepting the DungeonMaster and returning a bool.
+    """
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    id: str
+    title: str
+    description: str = ""
+    assigned_to: str
+    required: bool = True
+    condition: Any
+    status: TodoStatus = TodoStatus.OPEN
+    completed_at_round: int | None = None
 
 
 class Item(BaseModel):

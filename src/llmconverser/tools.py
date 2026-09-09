@@ -347,3 +347,37 @@ def log_internal_state(
     actor.affinity += affinity_delta
     dm.record_internal(actor, thought_string, affinity_delta)
     return "(internal note logged)"
+
+
+## Tasks (read-only; completion is verified by the narrator)
+@TM.register()
+def see_todos(actor: Actor, dm: DungeonMaster) -> str:
+    """List the tasks assigned to you and their current status.
+
+    Use this to recall what you are expected to accomplish. Open tasks are the
+    ones you should work toward; finished tasks are shown as done. Tasks are
+    verified by the narrator rather than by you, so you never tick them off
+    yourself - you only act on them.
+    """
+    return dm.describe_todos(actor)
+
+
+@TM.register()
+def see_todo(todo_id: str, actor: Actor, dm: DungeonMaster) -> str:
+    """Show full details of one of the tasks assigned to you.
+
+    Returns the task's title, any extra details, whether it is required or
+    optional, and its current status.
+
+    Args:
+        todo_id: Unique id of the task to inspect, e.g. "fix-heat-engine".
+    """
+    todo = dm.get_todo(todo_id)
+    if todo is None:
+        return f"There is no task with the id '{todo_id}'."
+    if todo.assigned_to.lower() != actor.name.lower():
+        return (
+            f"'{todo_id}' is not one of your tasks, so you cannot see its "
+            "details."
+        )
+    return dm.describe_todo(todo)

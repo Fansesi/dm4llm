@@ -1,7 +1,15 @@
 from loguru import logger
 
 from llmconverser.actor import Actor
-from llmconverser.structures import ItemState, Map, Room, initialize_map
+from llmconverser.conditions import evaluate, validate
+from llmconverser.structures import (
+    ItemState,
+    Map,
+    Room,
+    Todo,
+    TodoStatus,
+    initialize_map,
+)
 
 
 class DungeonMaster:
@@ -14,6 +22,9 @@ class DungeonMaster:
         self.item_states: dict[str, ItemState] = {}
         self.transcript: list[dict] = []
         self.internal_log: list[dict] = []
+        self.todos: dict[str, Todo] = {}
+        self.round = 0
+        self._pending_feedback: dict[str, list[str]] = {}
 
     def compose_for_structured_answer(self, actor: Actor) -> str:
         """Compose a query based on the location, its surroundings etc. for
@@ -39,12 +50,24 @@ class DungeonMaster:
             return "You are lost and cannot determine your location."
 
         parts = [
-            f"You are {actor.name}. Your current affinity toward the other "
-            f"crew member is {actor.affinity}.",
+            (
+                f"You are {actor.name}. Your current affinity toward the "
+                f"other crew member is {actor.affinity}."
+            ),
             self.describe_surroundings(actor),
             self._inventory_summary(actor),
-            "Decide what to do next and act using one of the available tools.",
         ]
+
+        feedback = self.consume_feedback(actor.name)
+        if feedback:
+            parts.append("Latest update:")
+            parts += [f"- {message}" for message in feedback]
+
+        parts.append("Your current tasks:\n" + self.describe_todos(actor))
+
+        parts.append(
+            "Decide what to do next and act using one of the available tools."
+        )
         return "\n".join(parts)
 
     def _inventory_summary(self, actor: Actor) -> str:
@@ -71,6 +94,120 @@ class DungeonMaster:
     def actor_names(self) -> list[str]:
         """Names of all crew members currently in the world."""
         return [actor.name for actor in self.actors.values()]
+
+    # --- TODO lifecycle (owned by the DM, actors may only inspect) ---
+
+    def assign_todo(self, todo: Todo) -> Todo:
+        """Register a task for an actor, validating actor, condition and id."""
+        if todo.assigned_to.lower() not in self.actors:
+            raise ValueError(
+                f"Cannot assign TODO '{todo.id}' to unknown actor "
+                f"'{todo.assigned_to}'. Known actors: {self.actor_names()}."
+            )
+        if todo.id in self.todos:
+            raise ValueError(f"A TODO with id '{todo.id}' is already assigned.")
+        validate(todo.condition)
+        self.todos[todo.id] = todo
+        return todo
+
+    def get_todo(self, todo_id: str) -> Todo | None:
+        """Look up a task by its id."""
+        return self.todos.get(todo_id)
+
+    def todos_for(self, actor) -> list[Todo]:
+        """All tasks assigned to an actor (given as an Actor or a name)."""
+        name = actor.name if isinstance(actor, Actor) else actor
+        return [
+            todo
+            for todo in self.todos.values()
+            if todo.assigned_to.lower() == (name or "").lower()
+        ]
+
+    def open_todos(self) -> list[Todo]:
+        """Tasks that have not been completed yet."""
+        return [
+            todo
+            for todo in self.todos.values()
+            if todo.status == TodoStatus.OPEN
+        ]
+
+    def completed_todos(self) -> list[Todo]:
+        """Tasks that have been verified as complete by the DM."""
+        return [
+            todo
+            for todo in self.todos.values()
+            if todo.status == TodoStatus.DONE
+        ]
+
+    def scenario_complete(self) -> bool:
+        """True when every required task is done (vacuously true if none)."""
+        return all(
+            todo.status == TodoStatus.DONE
+            for todo in self.todos.values()
+            if todo.required
+        )
+
+    def todo_satisfied(self, todo: Todo) -> bool:
+        """Live check of a task's ending condition."""
+        return evaluate(todo.condition, self)
+
+    def end_of_round(self) -> list[Todo]:
+        """Advance the round and mark now-satisfied open tasks as done.
+
+        Only the DM may mark tasks complete; actors cannot self-tick.
+        """
+        self.round += 1
+        completed: list[Todo] = []
+        for todo in self.open_todos():
+            if self.todo_satisfied(todo):
+                todo.status = TodoStatus.DONE
+                todo.completed_at_round = self.round
+                completed.append(todo)
+                self._push_feedback(
+                    todo.assigned_to, f"Completed: {todo.title}."
+                )
+        return completed
+
+    def _push_feedback(self, actor_name: str, message: str) -> None:
+        key = (actor_name or "").lower()
+        self._pending_feedback.setdefault(key, []).append(message)
+
+    def pending_feedback(self, actor_name: str) -> list[str]:
+        """Unread completion updates queued for an actor."""
+        return list(self._pending_feedback.get((actor_name or "").lower(), []))
+
+    def consume_feedback(self, actor_name: str) -> list[str]:
+        """Return and clear queued completion updates for an actor."""
+        key = (actor_name or "").lower()
+        return self._pending_feedback.pop(key, [])
+
+    def describe_todos(self, actor: Actor) -> str:
+        """Human-readable list of an actor's tasks (tools + prompts)."""
+        todos = self.todos_for(actor)
+        if not todos:
+            return "No tasks are assigned to you."
+        lines = []
+        for todo in sorted(todos, key=lambda t: (not t.required, t.id)):
+            kind = "required" if todo.required else "optional"
+            lines.append(
+                f"- [{todo.status.value}] {todo.id}: {todo.title} ({kind})"
+            )
+        return "\n".join(lines)
+
+    def describe_todo(self, todo: Todo) -> str:
+        """Full detail for a single task."""
+        kind = "required" if todo.required else "optional"
+        lines = [
+            f"Task: {todo.id}",
+            f"Title: {todo.title}",
+            f"Status: {todo.status.value}",
+            f"Type: {kind}",
+        ]
+        if todo.description:
+            lines.append(f"Details: {todo.description}")
+        if todo.completed_at_round is not None:
+            lines.append(f"Completed at round {todo.completed_at_round}")
+        return "\n".join(lines)
 
     def item_state(self, item_id: str) -> ItemState:
         """Return the persistent world state of an item, creating it on demand."""
