@@ -3,7 +3,8 @@ import json
 from loguru import logger
 from openai import OpenAI
 
-from llmconverser.tools import initialize_tool_manager
+from llmconverser.structures import Inventory
+from llmconverser.tools_manager import TM
 
 
 class LLMClient:
@@ -33,7 +34,6 @@ class LLMClient:
         self.client = OpenAI(
             base_url="http://127.0.0.1:8080", api_key="no-key-required"
         )
-        self.tm = initialize_tool_manager()
 
     def generate_structured(self, history: list, actor_name: str):
         try:
@@ -49,23 +49,20 @@ class LLMClient:
             )
 
             logger.debug(f"Raw response:\n{response}")
-            answer = sanitize(response.choices[0].message.content)
-
-            # TODO(burak): well, what about inner thoughts we ask in json, right?
-            # We should be able to extract relationship information inside them.
-            history.append({"role": "assistant", "content": answer["dialogue"]})
+            return response
         except Exception as e:
             logger.error(f"Error contacting server: {e}")
+            return None
 
-    def generate_tool(self, history: list, actor_name: str):
+    def generate_tool(self, history: list, actor):
         try:
             response = self.client.chat.completions.create(
                 model="ggml-org/gemma-4-E4B-it-GGUF",
                 messages=history,
                 temperature=0.7,
-                tools=self.available_tools,
+                tools=TM.get_schemas(),
                 tool_choice="auto",
-                user=actor_name,  # this is not strictly necessary though helps
+                user=actor.name,  # this is not strictly necessary though helps
             )
             logger.debug(f"Raw response:\n{response}")
             message = response.choices[0].message
@@ -73,25 +70,14 @@ class LLMClient:
                 logger.warning(
                     "Expecting tool calls, didn't get any. Check response output in debug."
                 )
-                return
+                return (None, None)
 
-            logger.debug(
-                f"Tool calls requested by model. Total calls: {len(message.tool_calls)}"
-            )
-            tool_responses = self.tm.execute_tool_calls(message)
-
-            # gemma4's tool call response template, see: https://ai.google.dev/gemma/docs/capabilities/text/function-calling-gemma4
-            history.append(
-                {
-                    "role": "assistant",
-                    "tool_calls": message.tool_calls,
-                    "tool_responses": tool_responses,
-                }
-            )
+            tool_responses = self.tm.execute_tool_calls(message, actor)
+            return (response, tool_responses)
 
         except Exception as e:
             logger.error(f"Error contacting server: {e}")
-            return
+            return (None, None)
 
 
 class Actor:
@@ -99,12 +85,55 @@ class Actor:
         self.client = client
         self.name = name
         self.system = system
+        self.inventory = Inventory()
         self.history = []
         self.location: tuple = (0, 0)
 
+        self._retry_count = 3
+
     def answer_structured(self, user_content: str):
         self.history.append({"role": "user", "content": user_content})
-        response = self.client.generate_structured(self.history, self.name)
+
+        for _ in range(self._retry_count):
+            try:
+                response = self.client.generate_structured(
+                    self.history, self.name
+                )
+                sanitized_answer = sanitize(response.choices[0].message.content)
+
+                # TODO(burak): well, what about inner thoughts we ask in json, right?
+                # We should be able to extract relationship information inside them.
+                self.history.append(
+                    {
+                        "role": "assistant",
+                        "content": sanitized_answer["dialogue"],
+                    }
+                )
+                break
+            except Exception as e:
+                logger.error(f"Error: {e}")
+
+    def answer_tool(self, user_content: str):
+        self.history.append({"role": "user", "content": user_content})
+
+        for _ in range(self._retry_count):
+            try:
+                response, tool_responses = self.client.generate_tool(
+                    self.history, self.name
+                )
+
+                # gemma4's tool call response template
+                # see: https://ai.google.dev/gemma/docs/capabilities/text/function-calling-gemma4
+                self.history.append(
+                    {
+                        "role": "assistant",
+                        "tool_calls": response.choices[0].message.tool_calls,
+                        "tool_responses": tool_responses,
+                    }
+                )
+                break
+            except Exception as e:
+                logger.error(f"Error: {e}")
 
     @property
     def total_tool_call_num():

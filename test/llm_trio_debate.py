@@ -7,7 +7,7 @@ from datetime import datetime
 from loguru import logger
 from openai import OpenAI
 
-from llmconverser.tools import available_tools
+from llmconverser.tools_manager import available_tools
 
 # Connect to your llama-server instance
 client = OpenAI(base_url="http://127.0.0.1:8080", api_key="no-key-required")
