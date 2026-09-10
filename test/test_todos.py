@@ -15,7 +15,8 @@ sys.path.insert(
 from pydantic import ValidationError
 
 from llmconverser.actor import Actor
-from llmconverser.conditions import (
+from llmconverser.dm import initialize_dungeon_master
+from llmconverser.objectives import (
     ActorAtCheck,
     AffinityAtLeastCheck,
     CarriesCheck,
@@ -24,19 +25,19 @@ from llmconverser.conditions import (
     RoomContainsCheck,
     SameRoomCheck,
     SkillsAtLeastCheck,
+    Todo,
+    TodoStatus,
     evaluate,
 )
-from llmconverser.dm import initialize_dungeon_master
 from llmconverser.structures import Action
-from llmconverser.todos import Todo, TodoStatus
 from llmconverser.tools import (
+    TM,
     interact_with,
     log_internal_state,
     move_to,
     see_todo,
     see_todos,
 )
-from llmconverser.tools_manager import TM
 
 
 def make_world():

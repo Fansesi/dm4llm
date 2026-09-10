@@ -1,15 +1,8 @@
 from dataclasses import field
 from enum import IntFlag, auto
 from pathlib import Path
-from typing import Any
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    field_serializer,
-    field_validator,
-)
+from pydantic import BaseModel, Field, field_serializer, field_validator
 
 
 class Skills(BaseModel):
@@ -112,12 +105,9 @@ class ItemState(BaseModel):
 
 
 class Room(BaseModel):
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
     id: str
     includes: list[Item]
     grid: tuple[int, ...] = field(default_factory=tuple)
-    people: list[Any] = field(default_factory=list)
 
     @property
     def name(self):

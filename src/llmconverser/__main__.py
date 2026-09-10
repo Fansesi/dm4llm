@@ -1,12 +1,14 @@
 from loguru import logger
 
-from llmconverser import (
-    tools,  # noqa: F401  (importing registers tools with TM)
-)
 from llmconverser.actor import create_actors
-from llmconverser.conditions import CarriesCheck, Condition, ItemStateCheck
 from llmconverser.dm import initialize_dungeon_master
-from llmconverser.todos import Todo
+from llmconverser.objectives import (
+    CarriesCheck,
+    Condition,
+    ItemStateCheck,
+    Todo,
+)
+from llmconverser.tools import TM
 
 
 def setup_scenario(dm):
@@ -51,7 +53,7 @@ def setup_scenario(dm):
 
 def main():
     # Initialization
-    maya, elias = create_actors()
+    maya, elias = create_actors(TM)
     dm = initialize_dungeon_master()
 
     dm.register_actor(maya)

@@ -1,22 +1,30 @@
-"""Typed, DungeonMaster-evaluated conditions for TODOs and action gating.
+"""DM-evaluated rules (Condition) and the actor tasks (Todo) built from them.
 
-A Condition is a recursive pydantic model whose fields all default to None.
-Evaluation is an implicit AND: only the fields that are set are required, and
-evaluate() returns False as soon as one of them fails. A Condition with no
-field set is rejected at construction time.
+This module is a dependency-free leaf: it imports nothing from the rest of the
+project, so both ``structures`` and ``dm`` can use it freely.
 
-* combinator fields::
+Condition
+    A recursive pydantic model whose fields all default to None. Evaluation is
+    an implicit AND: only the fields that are set are required, and evaluate()
+    returns False as soon as one of them fails. A Condition with no field set is
+    rejected at construction time.
 
-      all   every sub-condition must hold
-      any   at least one sub-condition must hold
-      not   the sub-condition must not hold   (Python field name: ``not_``)
+    * combinator fields::
 
-* one field per registered check (see below)
-* ``custom``: a last-resort callable(dm) -> bool
+          all   every sub-condition must hold
+          any   at least one sub-condition must hold
+          not   the sub-condition must not hold   (field name: ``not_``)
 
-Adding a new check is three edits in this module: a params model, a field on
-Condition, and an entry in ``_CHECK_EVALUATORS``. ``evaluate`` itself never
-changes because it dispatches on the field name.
+    * one field per registered check (see below)
+    * ``custom``: a last-resort callable(dm) -> bool
+
+    Adding a new check is three edits here: a params model, a field on
+    Condition, and an entry in ``_CHECK_EVALUATORS``. ``evaluate`` itself never
+    changes because it dispatches on the field name.
+
+Todo
+    A task assigned to one actor. Its ``condition`` is verified by the
+    DungeonMaster, never by the actor's LLM.
 
 Registered checks:
 
@@ -31,6 +39,7 @@ Registered checks:
 """
 
 from collections.abc import Callable
+from enum import Enum
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -275,3 +284,31 @@ def evaluate(condition: Condition, dm) -> bool:
         elif not _CHECK_EVALUATORS[name](value, dm):
             return False
     return True
+
+
+class TodoStatus(str, Enum):
+    """Lifecycle of an actor-assigned task.
+
+    Transitions are made only by the DungeonMaster after it verifies a task's
+    ending condition; the LLM controlling the assigned actor can never set it.
+    """
+
+    OPEN = "open"
+    DONE = "done"
+
+
+class Todo(BaseModel):
+    """A task assigned to a single actor, verified by the DungeonMaster.
+
+    The actor may inspect the task but can never mark it complete. Completion
+    is decided by the DungeonMaster once ``condition`` holds.
+    """
+
+    id: str
+    title: str
+    description: str = ""
+    assigned_to: str
+    required: bool = True
+    condition: Condition
+    status: TodoStatus = TodoStatus.OPEN
+    completed_at_round: int | None = None

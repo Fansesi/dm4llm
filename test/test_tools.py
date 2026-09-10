@@ -16,6 +16,7 @@ from llmconverser.actor import Actor
 from llmconverser.dm import initialize_dungeon_master
 from llmconverser.structures import Action
 from llmconverser.tools import (
+    TM,
     examine_surroundings,
     give_item,
     interact_with,
@@ -24,7 +25,6 @@ from llmconverser.tools import (
     see_inventory,
     speak,
 )
-from llmconverser.tools_manager import TM
 
 
 def make_world():
@@ -95,12 +95,10 @@ def test_move_to_adjacent_and_reachability():
     out = move_to("room_bogus", maya, dm)
     assert "no room" in out
 
-    # people-list bookkeeping updated correctly
-    heat = dm.map.get_room(0, 0)
-    workshop = dm.map.get_room(0, 1)
-    assert maya not in heat.people
-    assert maya in workshop.people
-    assert elias in heat.people
+    # occupancy is derived from Actor.location
+    assert maya not in dm.actors_in("room_heat_engine")
+    assert maya in dm.actors_in("room_electrical_workshop")
+    assert elias in dm.actors_in("room_heat_engine")
 
 
 def test_interact_and_give():

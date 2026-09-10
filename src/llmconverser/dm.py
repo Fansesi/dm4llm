@@ -1,9 +1,8 @@
 from loguru import logger
 
 from llmconverser.actor import Actor
-from llmconverser.conditions import evaluate
+from llmconverser.objectives import Todo, TodoStatus, evaluate
 from llmconverser.structures import ItemState, Map, Room, initialize_map
-from llmconverser.todos import Todo, TodoStatus
 
 
 class DungeonMaster:
@@ -70,17 +69,21 @@ class DungeonMaster:
         return "\n".join(lines)
 
     def register_actor(self, actor: Actor, location=None) -> None:
-        """Add an actor to the world and place them in their current room."""
+        """Add an actor to the world at their current (or given) location."""
         if location is not None:
             actor.location = location
         self.actors[actor.name.lower()] = actor
-        room = self.map.get_room(*actor.location)
-        if room is not None and actor not in room.people:
-            room.people.append(actor)
 
     def resolve_actor(self, character_id: str) -> Actor | None:
         """Look up a crew member by name (case-insensitive)."""
         return self.actors.get((character_id or "").lower())
+
+    def actors_in(self, room_id: str) -> list[Actor]:
+        """Actors currently standing in the given room."""
+        coord = self.map.coord_of(room_id)
+        if coord is None:
+            return []
+        return [a for a in self.actors.values() if a.location == coord]
 
     def actor_names(self) -> list[str]:
         """Names of all crew members currently in the world."""
@@ -243,7 +246,7 @@ class DungeonMaster:
         else:
             lines.append("There are no items in this room.")
 
-        others = [a for a in room.people if a is not actor]
+        others = [a for a in self.actors_in(room.id) if a is not actor]
         if others:
             lines.append(
                 "Present with you: " + ", ".join(a.name for a in others) + "."
@@ -282,13 +285,8 @@ class DungeonMaster:
                 + self._reachable_hint(actor)
             )
 
-        old_room = self.map.get_room(current_x, current_y)
         new_room = self.map.get_room(*target)
-        if old_room is not None and actor in old_room.people:
-            old_room.people.remove(actor)
         actor.location = target
-        if new_room is not None and actor not in new_room.people:
-            new_room.people.append(actor)
         return (
             f"You walk through the doorway into {new_room.name}.\n"
             + self.explain_room(new_room)

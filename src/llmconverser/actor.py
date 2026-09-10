@@ -4,11 +4,11 @@ from loguru import logger
 from openai import OpenAI
 
 from llmconverser.structures import Inventory, Skills
-from llmconverser.tools_manager import TM
 
 
 class LLMClient:
-    def __init__(self):
+    def __init__(self, tools):
+        self.tools = tools
         self.schema = {
             "schema": {
                 "type": "object",
@@ -60,7 +60,7 @@ class LLMClient:
                 model="ggml-org/gemma-4-E4B-it-GGUF",
                 messages=history,
                 temperature=0.7,
-                tools=TM.get_schemas(),
+                tools=self.tools.get_schemas(),
                 tool_choice="auto",
                 user=actor.name,  # this is not strictly necessary though helps
             )
@@ -72,7 +72,7 @@ class LLMClient:
                 )
                 return (None, None)
 
-            tool_responses = TM.execute_tool_calls(
+            tool_responses = self.tools.execute_tool_calls(
                 message.tool_calls, actor, dm
             )
             return (response, tool_responses)
@@ -179,8 +179,8 @@ def sanitize(response: str):
     return json.loads(sanitized_string)
 
 
-def create_actors():
-    client = LLMClient()
+def create_actors(tools):
+    client = LLMClient(tools)
     maya_system = """### System Prompt: Maya Lin (The Engineer)
 
     You are Maya Lin, the sole mechanic and engineer at Station Delta during the Antarctic winter. You must never break character.
