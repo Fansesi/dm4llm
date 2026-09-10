@@ -95,7 +95,7 @@ class Actor:
         self.inventory = Inventory()
         self.skills = skills or Skills()
         self.health = 100
-        self.hunger = 100
+        self.hunger = 100  # more means less hungry, decreases over time
         self.history = [{"role": "system", "content": system}]
         self.location: tuple = (0, 0)
         self.affinity = 0
