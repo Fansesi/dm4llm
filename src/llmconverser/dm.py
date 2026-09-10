@@ -1,15 +1,9 @@
 from loguru import logger
 
 from llmconverser.actor import Actor
-from llmconverser.conditions import evaluate, validate
-from llmconverser.structures import (
-    ItemState,
-    Map,
-    Room,
-    Todo,
-    TodoStatus,
-    initialize_map,
-)
+from llmconverser.conditions import evaluate
+from llmconverser.structures import ItemState, Map, Room, initialize_map
+from llmconverser.todos import Todo, TodoStatus
 
 
 class DungeonMaster:
@@ -95,7 +89,11 @@ class DungeonMaster:
     # --- TODO lifecycle (owned by the DM, actors may only inspect) ---
 
     def assign_todo(self, todo: Todo) -> Todo:
-        """Register a task for an actor, validating actor, condition and id."""
+        """Register a task for an actor, validating the actor and task id.
+
+        The ending condition is a typed Condition, so it is already validated
+        when the Todo is constructed.
+        """
         if todo.assigned_to.lower() not in self.actors:
             raise ValueError(
                 f"Cannot assign TODO '{todo.id}' to unknown actor "
@@ -103,7 +101,6 @@ class DungeonMaster:
             )
         if todo.id in self.todos:
             raise ValueError(f"A TODO with id '{todo.id}' is already assigned.")
-        validate(todo.condition)
         self.todos[todo.id] = todo
         return todo
 

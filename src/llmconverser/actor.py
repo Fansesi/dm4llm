@@ -3,6 +3,7 @@ import json
 from loguru import logger
 from openai import OpenAI
 
+from llmconverser.structures import Inventory, Skills
 from llmconverser.tools_manager import TM
 
 
@@ -82,13 +83,19 @@ class LLMClient:
 
 
 class Actor:
-    def __init__(self, client: LLMClient, name: str, system: str = ""):
-        # Imported lazily to break the structures <-> actor import cycle.
-        from llmconverser.structures import Inventory
-
+    def __init__(
+        self,
+        client: LLMClient,
+        name: str,
+        system: str = "",
+        skills: Skills | None = None,
+    ):
         self.client = client
         self.name = name
         self.inventory = Inventory()
+        self.skills = skills or Skills()
+        self.health = 100
+        self.hunger = 100
         self.history = [{"role": "system", "content": system}]
         self.location: tuple = (0, 0)
         self.affinity = 0

@@ -4,8 +4,9 @@ from llmconverser import (
     tools,  # noqa: F401  (importing registers tools with TM)
 )
 from llmconverser.actor import create_actors
+from llmconverser.conditions import CarriesCheck, Condition, ItemStateCheck
 from llmconverser.dm import initialize_dungeon_master
-from llmconverser.structures import Todo
+from llmconverser.todos import Todo
 
 
 def setup_scenario(dm):
@@ -23,11 +24,11 @@ def setup_scenario(dm):
             ),
             assigned_to="maya",
             required=True,
-            condition={
-                "check": "item_state",
-                "item_id": "item_heat_engine",
-                "functional": True,
-            },
+            condition=Condition(
+                item_state=ItemStateCheck(
+                    item_id="item_heat_engine", functional=True
+                )
+            ),
         )
     )
 
@@ -41,11 +42,9 @@ def setup_scenario(dm):
             ),
             assigned_to="elias",
             required=False,
-            condition={
-                "check": "carries",
-                "actor": "elias",
-                "item_id": "item_flare_gun",
-            },
+            condition=Condition(
+                carries=CarriesCheck(actor="elias", item_id="item_flare_gun")
+            ),
         )
     )
 

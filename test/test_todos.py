@@ -12,10 +12,23 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
 )
 
+from pydantic import ValidationError
+
 from llmconverser.actor import Actor
-from llmconverser.conditions import evaluate
+from llmconverser.conditions import (
+    ActorAtCheck,
+    AffinityAtLeastCheck,
+    CarriesCheck,
+    Condition,
+    ItemStateCheck,
+    RoomContainsCheck,
+    SameRoomCheck,
+    SkillsAtLeastCheck,
+    evaluate,
+)
 from llmconverser.dm import initialize_dungeon_master
-from llmconverser.structures import Action, Todo, TodoStatus
+from llmconverser.structures import Action
+from llmconverser.todos import Todo, TodoStatus
 from llmconverser.tools import (
     interact_with,
     log_internal_state,
@@ -43,11 +56,11 @@ def _fix_engine_todo():
         description="Make the heat engine functional again.",
         assigned_to="maya",
         required=True,
-        condition={
-            "check": "item_state",
-            "item_id": "item_heat_engine",
-            "functional": True,
-        },
+        condition=Condition(
+            item_state=ItemStateCheck(
+                item_id="item_heat_engine", functional=True
+            )
+        ),
     )
 
 
@@ -77,6 +90,52 @@ def test_todo_tools_registered_and_readonly():
         assert TM.get_tool(banned) is None
 
 
+def test_condition_model_validation():
+    # extra fields are rejected (typo protection)
+    try:
+        ItemStateCheck(item_id="item_heat_engine", speed=True)
+        raise AssertionError("unknown item_state field should raise")
+    except ValidationError:
+        pass
+
+    # an empty Condition is rejected
+    try:
+        Condition()
+        raise AssertionError("empty Condition should raise")
+    except ValidationError:
+        pass
+
+    # an item_state check with no expected field is rejected
+    try:
+        ItemStateCheck(item_id="item_heat_engine")
+        raise AssertionError("empty item_state check should raise")
+    except ValidationError:
+        pass
+
+    # a skill check with no thresholds is rejected
+    try:
+        SkillsAtLeastCheck(actor="maya")
+        raise AssertionError("empty skills check should raise")
+    except ValidationError:
+        pass
+
+    # the legacy {"check": ...} dict shape is no longer accepted
+    try:
+        Condition.model_validate(
+            {"check": "item_state", "item_id": "item_heat_engine"}
+        )
+        raise AssertionError("legacy check dict should raise")
+    except ValidationError:
+        pass
+
+    # the `not` alias works, and so does the not_ field name
+    inner = Condition(
+        actor_at=ActorAtCheck(actor="maya", room_id="room_heat_engine")
+    )
+    assert Condition.model_validate({"not": inner}) is not None
+    assert Condition(not_=inner) is not None
+
+
 def test_assign_validation():
     dm, maya, elias = make_world()
 
@@ -86,7 +145,7 @@ def test_assign_validation():
                 id="x",
                 title="x",
                 assigned_to="zelda",
-                condition=lambda d: True,
+                condition=Condition(custom=lambda d: True),
             )
         )
         raise AssertionError("assigning to an unknown actor should raise")
@@ -94,7 +153,12 @@ def test_assign_validation():
         assert "unknown actor" in str(error)
 
     dm.assign_todo(
-        Todo(id="t1", title="t1", assigned_to="maya", condition=lambda d: True)
+        Todo(
+            id="t1",
+            title="t1",
+            assigned_to="maya",
+            condition=Condition(custom=lambda d: True),
+        )
     )
     assert dm.get_todo("t1") is not None
 
@@ -104,95 +168,68 @@ def test_assign_validation():
                 id="t1",
                 title="duplicate",
                 assigned_to="maya",
-                condition=lambda d: True,
+                condition=Condition(custom=lambda d: True),
             )
         )
         raise AssertionError("duplicate todo id should raise")
     except ValueError as error:
         assert "already assigned" in str(error)
 
-    try:
-        dm.assign_todo(
-            Todo(
-                id="t2",
-                title="t2",
-                assigned_to="maya",
-                condition={"check": "bogus_check"},
-            )
-        )
-        raise AssertionError("unknown check should raise")
-    except ValueError as error:
-        assert "Unknown condition check" in str(error)
-
-    try:
-        dm.assign_todo(
-            Todo(
-                id="t3",
-                title="t3",
-                assigned_to="maya",
-                condition={
-                    "check": "item_state",
-                    "item_id": "item_heat_engine",
-                    "speed": True,
-                },
-            )
-        )
-        raise AssertionError("unknown item_state field should raise")
-    except ValueError as error:
-        assert "item_state field" in str(error)
-
 
 def test_condition_atoms_combinations_and_callable():
     dm, maya, elias = make_world()
 
-    # Maya starts in the Heat Engine Room next to Elias and a wrench.
     assert (
         evaluate(
-            {
-                "check": "actor_at",
-                "actor": "maya",
-                "room_id": "room_heat_engine",
-            },
+            Condition(
+                actor_at=ActorAtCheck(actor="maya", room_id="room_heat_engine")
+            ),
             dm,
         )
         is True
     )
     assert (
         evaluate(
-            {
-                "check": "actor_at",
-                "actor": "maya",
-                "room_id": "room_biology_lab",
-            },
+            Condition(
+                actor_at=ActorAtCheck(actor="maya", room_id="room_biology_lab")
+            ),
             dm,
         )
         is False
     )
     assert (
         evaluate(
-            {
-                "check": "room_contains",
-                "room_id": "room_airlock_staging",
-                "item_id": "item_flare_gun",
-            },
+            Condition(
+                room_contains=RoomContainsCheck(
+                    room_id="room_airlock_staging", item_id="item_flare_gun"
+                )
+            ),
             dm,
         )
         is True
     )
     assert (
-        evaluate({"check": "same_room", "actors": ["maya", "elias"]}, dm)
+        evaluate(
+            Condition(same_room=SameRoomCheck(actors=["maya", "elias"])), dm
+        )
         is True
     )
 
-    # raw callable escape hatch + inventory/affinity atoms (still in the room)
+    # custom escape hatch
     assert (
-        evaluate(lambda d: d.item_state("item_wrench").functional, dm) is True
+        evaluate(
+            Condition(custom=lambda d: d.item_state("item_wrench").functional),
+            dm,
+        )
+        is True
     )
 
     interact_with("item_wrench", Action.TAKE, maya, dm)
     assert (
         evaluate(
-            {"check": "carries", "actor": "maya", "item_id": "item_wrench"},
+            Condition(
+                carries=CarriesCheck(actor="maya", item_id="item_wrench")
+            ),
             dm,
         )
         is True
@@ -200,60 +237,144 @@ def test_condition_atoms_combinations_and_callable():
 
     log_internal_state("warming up to the crew", 2, maya, dm)
     assert (
-        evaluate({"check": "affinity_at_least", "actor": "maya", "min": 1}, dm)
+        evaluate(
+            Condition(
+                affinity_at_least=AffinityAtLeastCheck(actor="maya", minimum=1)
+            ),
+            dm,
+        )
         is True
+    )
+
+    # implicit AND: one failing field makes the whole Condition false
+    assert (
+        evaluate(
+            Condition(
+                carries=CarriesCheck(actor="maya", item_id="item_wrench"),
+                actor_at=ActorAtCheck(actor="maya", room_id="room_biology_lab"),
+            ),
+            dm,
+        )
+        is False
     )
 
     # Moving apart makes same_room false and updates actor_at.
     move_to("room_electrical_workshop", maya, dm)
     assert (
-        evaluate({"check": "same_room", "actors": ["elias", "maya"]}, dm)
+        evaluate(
+            Condition(same_room=SameRoomCheck(actors=["elias", "maya"])), dm
+        )
         is False
     )
     assert (
         evaluate(
-            {
-                "check": "actor_at",
-                "actor": "maya",
-                "room_id": "room_electrical_workshop",
-            },
+            Condition(
+                actor_at=ActorAtCheck(
+                    actor="maya", room_id="room_electrical_workshop"
+                )
+            ),
             dm,
         )
         is True
     )
 
-    base = {
-        "all": [
-            {
-                "check": "actor_at",
-                "actor": "elias",
-                "room_id": "room_heat_engine",
-            },
-            {
-                "check": "room_contains",
-                "room_id": "room_airlock_staging",
-                "item_id": "item_flare_gun",
-            },
+    base = Condition(
+        all=[
+            Condition(
+                actor_at=ActorAtCheck(actor="elias", room_id="room_heat_engine")
+            ),
+            Condition(
+                room_contains=RoomContainsCheck(
+                    room_id="room_airlock_staging", item_id="item_flare_gun"
+                )
+            ),
         ]
-    }
+    )
     assert evaluate(base, dm) is True
     assert (
         evaluate(
-            {
-                "any": [
+            Condition(
+                any=[
                     base,
-                    {
-                        "check": "actor_at",
-                        "actor": "maya",
-                        "room_id": "room_biology_lab",
-                    },
+                    Condition(
+                        actor_at=ActorAtCheck(
+                            actor="maya", room_id="room_biology_lab"
+                        )
+                    ),
                 ]
-            },
+            ),
             dm,
         )
         is True
     )
-    assert evaluate({"not": base}, dm) is False
+    assert evaluate(Condition(not_=base), dm) is False
+
+
+def test_skills_at_least_check_and_action_gating():
+    dm, maya, elias = make_world()
+
+    dexterous = Condition(
+        skills_at_least=SkillsAtLeastCheck(actor="maya", dexterity=12)
+    )
+
+    # Maya starts at dexterity 10 -> unmet
+    assert evaluate(dexterous, dm) is False
+
+    maya.skills.dexterity = 12
+    assert evaluate(dexterous, dm) is True
+
+    # multiple thresholds combine as implicit AND
+    both = Condition(
+        skills_at_least=SkillsAtLeastCheck(
+            actor="maya", dexterity=12, strength=14
+        )
+    )
+    assert evaluate(both, dm) is False
+    maya.skills.strength = 15
+    assert evaluate(both, dm) is True
+
+    # unknown actor is False, not an exception
+    assert (
+        evaluate(
+            Condition(
+                skills_at_least=SkillsAtLeastCheck(actor="ghost", dexterity=1)
+            ),
+            dm,
+        )
+        is False
+    )
+
+    # extra (typo) skill is rejected at construction
+    try:
+        SkillsAtLeastCheck(actor="maya", luck=5)
+        raise AssertionError("unknown skill field should raise")
+    except ValidationError:
+        pass
+
+    # action gating: a handler can use evaluate() as a precondition
+    def pick_lock(actor, dungeon_master):
+        requirement = Condition(
+            all=[
+                Condition(
+                    skills_at_least=SkillsAtLeastCheck(
+                        actor=actor.name, dexterity=12
+                    )
+                ),
+                Condition(
+                    carries=CarriesCheck(
+                        actor=actor.name, item_id="item_wrench"
+                    )
+                ),
+            ]
+        )
+        if not evaluate(requirement, dungeon_master):
+            return "Your hands are not steady enough for this lock."
+        return "The lock clicks open."
+
+    # dexterous now, but no wrench yet -> refused
+    assert "not steady" in pick_lock(maya, dm)
+    interact_with("item_wrench", Action.TAKE, maya, dm)
+    assert "clicks open" in pick_lock(maya, dm)
 
 
 def test_todo_lifecycle_and_dm_completion():
@@ -267,11 +388,9 @@ def test_todo_lifecycle_and_dm_completion():
             title="Recover the flare gun",
             assigned_to="elias",
             required=False,
-            condition={
-                "check": "carries",
-                "actor": "elias",
-                "item_id": "item_flare_gun",
-            },
+            condition=Condition(
+                carries=CarriesCheck(actor="elias", item_id="item_flare_gun")
+            ),
         )
     )
 

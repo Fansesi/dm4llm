@@ -1,205 +1,277 @@
-"""Declarative, DungeonMaster-evaluated conditions for TODO completion.
+"""Typed, DungeonMaster-evaluated conditions for TODOs and action gating.
 
-A condition is evaluated only by the DungeonMaster, never by the actors, so a
-task can be verified against the actual world state instead of trusting the
-LLM to "tick" it. A condition is one of:
+A Condition is a recursive pydantic model whose fields all default to None.
+Evaluation is an implicit AND: only the fields that are set are required, and
+evaluate() returns False as soon as one of them fails. A Condition with no
+field set is rejected at construction time.
 
-* a combinator dict containing exactly one of::
+* combinator fields::
 
-      {"all": [<condition>, ...]}   every sub-condition must hold
-      {"any": [<condition>, ...]}   at least one sub-condition must hold
-      {"not": <condition>}          the sub-condition must not hold
+      all   every sub-condition must hold
+      any   at least one sub-condition must hold
+      not   the sub-condition must not hold   (Python field name: ``not_``)
 
-* an atom dict naming a registered check plus its parameters::
+* one field per registered check (see below)
+* ``custom``: a last-resort callable(dm) -> bool
 
-      {"check": "<name>", ...parameters}
+Adding a new check is three edits in this module: a params model, a field on
+Condition, and an entry in ``_CHECK_EVALUATORS``. ``evaluate`` itself never
+changes because it dispatches on the field name.
 
-* a raw callable that takes the DungeonMaster and returns a bool.
-
-Registered checks (all operate on world state reachable from the DM):
+Registered checks:
 
   item_state         item is in a desired persistent state, e.g.
-                     {"check": "item_state", "item_id": "item_heat_engine",
-                      "functional": True}  -- any ItemState bool field may be set
+                     ItemStateCheck(item_id="item_heat_engine", functional=True)
   carries            a named actor is carrying an item
   room_contains      a room currently holds an item
   actor_at           a named actor is standing in a given room
   same_room          several named actors are all in the same room
   affinity_at_least  a named actor's affinity is at least a given value
+  skills_at_least    a named actor's skills are at least the given values
 """
 
 from collections.abc import Callable
+from typing import Any
 
-from llmconverser.structures import ItemState
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-#: Fields on ItemState that an item_state check may constrain.
-ITEM_STATE_FIELDS = frozenset(ItemState.model_fields)
+#: Skill fields that a SkillsAtLeastCheck may constrain.
+SKILL_FIELDS = (
+    "strength",
+    "dexterity",
+    "constitution",
+    "intelligence",
+    "wisdom",
+    "charisma",
+)
+
+
+class ItemStateCheck(BaseModel):
+    """Require an item's persistent state to match the fields that are set."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: str
+    powered_on: bool | None = None
+    open: bool | None = None
+    locked: bool | None = None
+    functional: bool | None = None
+    used: bool | None = None
+
+    @model_validator(mode="after")
+    def _require_expected_field(self):
+        if all(
+            getattr(self, name) is None
+            for name in ("powered_on", "open", "locked", "functional", "used")
+        ):
+            raise ValueError(
+                "An item_state check needs at least one expected field "
+                "(powered_on, open, locked, functional or used)."
+            )
+        return self
+
+
+class CarriesCheck(BaseModel):
+    """Require a named actor to be carrying an item."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    actor: str
+    item_id: str
+
+
+class RoomContainsCheck(BaseModel):
+    """Require a room to currently hold an item."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    room_id: str
+    item_id: str
+
+
+class ActorAtCheck(BaseModel):
+    """Require a named actor to be standing in a given room."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    actor: str
+    room_id: str
+
+
+class SameRoomCheck(BaseModel):
+    """Require several named actors to all be in the same room."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    actors: list[str]
+
+
+class AffinityAtLeastCheck(BaseModel):
+    """Require a named actor's affinity to be at least a value."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    actor: str
+    minimum: int
+
+
+class SkillsAtLeastCheck(BaseModel):
+    """Require a named actor's skills to be at least the set thresholds."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    actor: str
+    strength: int | None = None
+    dexterity: int | None = None
+    constitution: int | None = None
+    intelligence: int | None = None
+    wisdom: int | None = None
+    charisma: int | None = None
+
+    @model_validator(mode="after")
+    def _require_skill(self):
+        if all(getattr(self, name) is None for name in SKILL_FIELDS):
+            raise ValueError(
+                "A skills_at_least check needs at least one skill threshold."
+            )
+        return self
+
+
+class Condition(BaseModel):
+    """A recursive, DM-evaluated requirement. Unset (None) fields are ignored."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+        arbitrary_types_allowed=True,
+    )
+
+    # Combinators
+    all: list["Condition"] | None = None
+    any: list["Condition"] | None = None
+    not_: "Condition | None" = Field(default=None, alias="not")
+
+    # Checks
+    item_state: ItemStateCheck | None = None
+    carries: CarriesCheck | None = None
+    room_contains: RoomContainsCheck | None = None
+    actor_at: ActorAtCheck | None = None
+    same_room: SameRoomCheck | None = None
+    affinity_at_least: AffinityAtLeastCheck | None = None
+    skills_at_least: SkillsAtLeastCheck | None = None
+
+    # Escape hatch: a raw predicate over the DungeonMaster.
+    custom: Callable[[Any], bool] | None = None
+
+    @model_validator(mode="after")
+    def _require_a_field(self):
+        if all(getattr(self, name) is None for name in type(self).model_fields):
+            raise ValueError("A Condition must set at least one field.")
+        for name in ("all", "any"):
+            value = getattr(self, name)
+            if value is not None and len(value) == 0:
+                raise ValueError(
+                    f"The '{name}' combinator must not be an empty list."
+                )
+        return self
 
 
 def _resolve(dm, actor: str):
     return dm.resolve_actor(actor)
 
 
-def _item_state(dm, **params) -> bool:
+def _check_item_state(params: ItemStateCheck, dm) -> bool:
     """Check that an item is in the desired persistent state."""
-    item_id = params.get("item_id")
-    if not isinstance(item_id, str) or not item_id:
-        raise ValueError("item_state check requires an 'item_id' string.")
-
-    state = dm.item_state(item_id)
-    for field_name, expected in params.items():
-        if field_name == "item_id":
-            continue
-        if field_name not in ITEM_STATE_FIELDS:
-            raise ValueError(
-                f"Unknown item_state field '{field_name}'. "
-                f"Valid fields: {sorted(ITEM_STATE_FIELDS)}."
-            )
-        if getattr(state, field_name) != expected:
+    state = dm.item_state(params.item_id)
+    for name in ("powered_on", "open", "locked", "functional", "used"):
+        expected = getattr(params, name)
+        if expected is not None and getattr(state, name) != expected:
             return False
     return True
 
 
-def _carries(dm, *, actor: str, item_id: str) -> bool:
+def _check_carries(params: CarriesCheck, dm) -> bool:
     """Check that a named actor is carrying an item."""
-    target = _resolve(dm, actor)
-    return target is not None and target.inventory.get(item_id) is not None
+    actor = _resolve(dm, params.actor)
+    return actor is not None and actor.inventory.get(params.item_id) is not None
 
 
-def _room_contains(dm, *, room_id: str, item_id: str) -> bool:
+def _check_room_contains(params: RoomContainsCheck, dm) -> bool:
     """Check that a room currently holds an item."""
-    coord = dm.map.coord_of(room_id)
+    coord = dm.map.coord_of(params.room_id)
     if coord is None:
         return False
     room = dm.map.get_room(*coord)
     return room is not None and any(
-        present.id == item_id for present in room.includes
+        present.id == params.item_id for present in room.includes
     )
 
 
-def _actor_at(dm, *, actor: str, room_id: str) -> bool:
+def _check_actor_at(params: ActorAtCheck, dm) -> bool:
     """Check that a named actor is standing in a given room."""
-    target = _resolve(dm, actor)
-    if target is None:
+    actor = _resolve(dm, params.actor)
+    if actor is None:
         return False
-    coord = dm.map.coord_of(room_id)
-    return coord is not None and coord == target.location
+    coord = dm.map.coord_of(params.room_id)
+    return coord is not None and coord == actor.location
 
 
-def _same_room(dm, *, actors: list[str]) -> bool:
+def _check_same_room(params: SameRoomCheck, dm) -> bool:
     """Check that all named actors are in the same room."""
-    resolved = [_resolve(dm, name) for name in actors]
-    if any(target is None for target in resolved):
+    resolved = [_resolve(dm, name) for name in params.actors]
+    if any(actor is None for actor in resolved):
         return False
-    locations = {target.location for target in resolved}
-    return len(locations) == 1
+    return len({actor.location for actor in resolved}) == 1
 
 
-def _affinity_at_least(dm, *, actor: str, min: int) -> bool:
+def _check_affinity_at_least(params: AffinityAtLeastCheck, dm) -> bool:
     """Check that a named actor's affinity is at least a given value."""
-    target = _resolve(dm, actor)
-    return target is not None and target.affinity >= min
+    actor = _resolve(dm, params.actor)
+    return actor is not None and actor.affinity >= params.minimum
 
 
-#: Registry of named checks: name -> evaluator(dm, **params) -> bool.
-CHECK_REGISTRY: dict[str, Callable[..., bool]] = {
-    "item_state": _item_state,
-    "carries": _carries,
-    "room_contains": _room_contains,
-    "actor_at": _actor_at,
-    "same_room": _same_room,
-    "affinity_at_least": _affinity_at_least,
+def _check_skills_at_least(params: SkillsAtLeastCheck, dm) -> bool:
+    """Check that a named actor's skills are at least the set thresholds."""
+    actor = _resolve(dm, params.actor)
+    if actor is None:
+        return False
+    for name in SKILL_FIELDS:
+        threshold = getattr(params, name)
+        if threshold is not None and getattr(actor.skills, name) < threshold:
+            return False
+    return True
+
+
+#: Condition field name -> evaluator(params_model, dm) -> bool.
+_CHECK_EVALUATORS: dict[str, Callable[[Any, Any], bool]] = {
+    "item_state": _check_item_state,
+    "carries": _check_carries,
+    "room_contains": _check_room_contains,
+    "actor_at": _check_actor_at,
+    "same_room": _check_same_room,
+    "affinity_at_least": _check_affinity_at_least,
+    "skills_at_least": _check_skills_at_least,
 }
 
 
-def _raise_invalid(condition) -> None:
-    raise ValueError(
-        "Condition must be a combinator ({'all'|'any'|'not'}), a registered "
-        f"check dict, or a callable. Got: {condition!r}"
-    )
-
-
-def evaluate(condition, dm) -> bool:
-    """Evaluate a condition against the current world state."""
-    if callable(condition):
-        return bool(condition(dm))
-
-    if not isinstance(condition, dict):
-        raise TypeError(
-            "A condition must be a dict, a callable, or a registered check "
-            f"reference. Got: {type(condition).__name__}"
-        )
-
-    keys = set(condition)
-    if "all" in keys or "any" in keys or "not" in keys:
-        if keys == {"all"}:
-            return all(evaluate(sub, dm) for sub in condition["all"])
-        if keys == {"any"}:
-            return any(evaluate(sub, dm) for sub in condition["any"])
-        if keys == {"not"}:
-            return not evaluate(condition["not"], dm)
-        raise ValueError(
-            f"A combinator condition may only have one of all/any/not: "
-            f"{condition!r}"
-        )
-
-    check = condition.get("check")
-    func = CHECK_REGISTRY.get(check)
-    if func is None:
-        raise ValueError(
-            f"Unknown condition check '{check}'. "
-            f"Registered checks: {sorted(CHECK_REGISTRY)}"
-        )
-    params = {key: value for key, value in condition.items() if key != "check"}
-    return bool(func(dm, **params))
-
-
-def validate(condition) -> None:
-    """Raise ValueError if the condition is not well-formed and supported."""
-    if callable(condition):
-        return
-
-    if not isinstance(condition, dict):
-        _raise_invalid(condition)
-
-    keys = set(condition)
-    if "all" in keys or "any" in keys or "not" in keys:
-        if keys == {"all"}:
-            _ensure_list(condition, "all")
-            for sub in condition["all"]:
-                validate(sub)
-            return
-        if keys == {"any"}:
-            _ensure_list(condition, "any")
-            for sub in condition["any"]:
-                validate(sub)
-            return
-        if keys == {"not"}:
-            validate(condition["not"])
-            return
-        _raise_invalid(condition)
-
-    check = condition.get("check")
-    if check not in CHECK_REGISTRY:
-        raise ValueError(
-            f"Unknown condition check '{check}'. "
-            f"Registered checks: {sorted(CHECK_REGISTRY)}"
-        )
-
-    if check == "item_state":
-        item_id = condition.get("item_id")
-        if not isinstance(item_id, str) or not item_id:
-            raise ValueError("item_state check requires an 'item_id' string.")
-        for key in keys - {"check", "item_id"}:
-            if key not in ITEM_STATE_FIELDS:
-                raise ValueError(
-                    f"Unknown item_state field '{key}'. "
-                    f"Valid fields: {sorted(ITEM_STATE_FIELDS)}"
-                )
-
-
-def _ensure_list(condition: dict, key: str) -> None:
-    if not isinstance(condition.get(key), list):
-        raise ValueError(
-            f"Combinator '{key}' must map to a list of conditions."
-        )
+def evaluate(condition: Condition, dm) -> bool:
+    """Evaluate a Condition against the current world state (implicit AND)."""
+    for name in type(condition).model_fields:
+        value = getattr(condition, name)
+        if value is None:
+            continue
+        if name == "all":
+            if not all(evaluate(sub, dm) for sub in value):
+                return False
+        elif name == "any":
+            if not any(evaluate(sub, dm) for sub in value):
+                return False
+        elif name == "not_":
+            if evaluate(value, dm):
+                return False
+        elif name == "custom":
+            if not value(dm):
+                return False
+        elif not _CHECK_EVALUATORS[name](value, dm):
+            return False
+    return True
