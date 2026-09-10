@@ -29,6 +29,7 @@ class DungeonMaster:
     def compose_for_structured_answer(self, actor: Actor) -> str:
         """Compose a query based on the location, its surroundings etc. for
         actors to respond in a structured JSON way."""
+        # TODO(burak): not sure if I'll keep this structured answer logic
         room = self.map.get_room(*actor.location)
         if room is None:
             logger.error(
@@ -50,10 +51,6 @@ class DungeonMaster:
             return "You are lost and cannot determine your location."
 
         parts = [
-            (
-                f"You are {actor.name}. Your current affinity toward the "
-                f"other crew member is {actor.affinity}."
-            ),
             self.describe_surroundings(actor),
             self._inventory_summary(actor),
         ]

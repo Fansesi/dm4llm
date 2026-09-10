@@ -119,7 +119,8 @@ class ToolManager:
             logger.debug(f"Processing tool_call: {tool_call.id}")
             tool_output = self.execute_func(
                 tool_call.function.name,
-                tool_call.function.arguments | {"actor": actor, "dm": dm},
+                json.loads(tool_call.function.arguments)
+                | {"actor": actor, "dm": dm},
             )
             tool_responses.append(
                 {"name": tool_call.function.name, "response": tool_output}
