@@ -101,6 +101,8 @@ def play_turn(dm, actor):
     for tr in actor_tools_answer:
         logger.game(tr.get("response"))
 
+    return (dm_answer, actor_tools_answer)
+
 
 def main():
     setup_logging()
@@ -117,7 +119,7 @@ def main():
     # NOTE(burak): this is not extensible on purpose. Write abstractions later.
     while True:
         try:
-            logger.game(f"############# ROUND {dm.round}")
+            logger.game(f"################ ROUND {dm.round}")
             play_turn(dm, maya)
             play_turn(dm, elias)
 

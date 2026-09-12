@@ -5,6 +5,14 @@ from llmconverser.objectives import Todo, TodoStatus, evaluate
 from llmconverser.structures import ItemState, Map, Room, initialize_map
 
 
+def _format_action(tool_name: str, arguments: dict) -> str:
+    """Render a generic tool call as a bare, readable signature."""
+    if not arguments:
+        return f"{tool_name}()"
+    params = ", ".join(f"{key}={value!r}" for key, value in arguments.items())
+    return f"{tool_name}({params})"
+
+
 class DungeonMaster:
     """Responsible for preparing creating queries for LLMs that involve rooms,
     odd situations etc."""
@@ -18,6 +26,8 @@ class DungeonMaster:
         self.todos: dict[str, Todo] = {}
         self.round = 0
         self._pending_feedback: dict[str, list[str]] = {}
+        # Most recent observable action per actor: name -> (tool, arguments).
+        self.last_actions: dict[str, tuple[str, dict]] = {}
 
     def compose_for_structured_answer(self, actor: Actor) -> str:
         """Compose a query based on the location, its surroundings etc. for
@@ -151,10 +161,7 @@ class DungeonMaster:
         return evaluate(todo.condition, self)
 
     def end_of_round(self) -> list[Todo]:
-        """Advance the round and mark now-satisfied open tasks as done.
-
-        Only the DM may mark tasks complete; actors cannot self-tick.
-        """
+        """Advance the round and mark now-satisfied open tasks as done."""
         self.round += 1
         completed: list[Todo] = []
         for todo in self.open_todos():
@@ -235,6 +242,26 @@ class DungeonMaster:
         self.internal_log.append(entry)
         return entry
 
+    def record_action(
+        self, actor: Actor, tool_name: str, arguments: dict
+    ) -> None:
+        """Remember an actor's most recent observable action.
+
+        Only the tool call itself (name plus arguments) is kept, never its
+        result, so co-located actors can witness what was done without
+        learning how it turned out. Private tools are filtered out before
+        this is ever called.
+        """
+        self.last_actions[(actor.name or "").lower()] = (
+            tool_name,
+            dict(arguments),
+        )
+
+    def last_action_of(self, actor) -> tuple[str, dict] | None:
+        """The most recent observable action of an actor (Actor or name)."""
+        name = actor.name if isinstance(actor, Actor) else actor
+        return self.last_actions.get((name or "").lower())
+
     def describe_surroundings(self, actor: Actor):
         room = self.map.get_room(*actor.location)
         lines = []
@@ -256,9 +283,31 @@ class DungeonMaster:
 
         others = [a for a in self.actors_in(room.id) if a is not actor]
         if others:
-            lines.append(
-                "Present with you: " + ", ".join(a.name for a in others) + "."
-            )
+            labels: list[str] = []
+            speech: list[str] = []
+            for other in others:
+                action = self.last_action_of(other)
+                if action is None:
+                    labels.append(other.name)
+                    continue
+
+                tool_name, arguments = action
+                if tool_name == "speak":
+                    labels.append(other.name)
+                    dialogue = arguments.get("dialogue", "")
+                    speech.append(f'{other.name} says: "{dialogue}".')
+                else:
+                    labels.append(
+                        f"{other.name} (last action: "
+                        f"{_format_action(tool_name, arguments)})"
+                    )
+
+            lines.append("Present with you: " + ", ".join(labels) + ".")
+            if speech:
+                lines.extend(speech)
+                lines.append(
+                    "(Remember that you may respond with `speak` tool, or just ignore and be on your way.)"
+                )
         else:
             lines.append("You are alone in this room.")
 

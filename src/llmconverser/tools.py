@@ -30,6 +30,9 @@ class Tool:
     description: str
     func: Callable[..., Any]
     parameters_schema: dict[str, Any]
+    # Whether other co-located actors can witness this tool call. Perception
+    # and inner-state tools set this to False so they stay private.
+    observable: bool = True
 
     def to_schema(self) -> dict[str, Any]:
         """Returns standard OpenAI/llama.cpp function schema."""
@@ -88,8 +91,13 @@ class ToolManager:
         self,
         name: str | None = None,
         description: str | None = None,
+        observable: bool = True,
     ) -> Callable[[Callable], Callable]:
-        """Decorator to register a function as an LLM tool."""
+        """Decorator to register a function as an LLM tool.
+
+        Set observable=False for tools whose use must stay invisible to other
+        actors (perception, inventory checks, private thoughts).
+        """
 
         def decorator(func: Callable) -> Callable:
             tool_name = name or func.__name__
@@ -104,6 +112,7 @@ class ToolManager:
                 description=tool_desc,
                 func=func,
                 parameters_schema=schema,
+                observable=observable,
             )
             self._tools[tool_name] = tool
             return func
@@ -122,14 +131,19 @@ class ToolManager:
         tool_responses = []
         for tool_call in tool_calls:
             logger.debug(f"Processing tool_call: {tool_call.id}")
+            name = tool_call.function.name
+            arguments = json.loads(tool_call.function.arguments)
             tool_output = self.execute_func(
-                tool_call.function.name,
-                json.loads(tool_call.function.arguments)
-                | {"actor": actor, "dm": dm},
+                name, arguments | {"actor": actor, "dm": dm}
             )
-            tool_responses.append(
-                {"name": tool_call.function.name, "response": tool_output}
-            )
+
+            # Record the action (never its result) so co-located actors can
+            # witness it. Private tools such as inner thoughts stay hidden.
+            tool = self.get_tool(name)
+            if tool is not None and tool.observable:
+                dm.record_action(actor, name, arguments)
+
+            tool_responses.append({"name": name, "response": tool_output})
 
         return tool_responses
 
@@ -233,31 +247,6 @@ class ToolManager:
 
 # initialize tool manager right away
 TM = ToolManager()
-
-
-@TM.register()
-def get_weather(location: str, unit: str = "celsius") -> str:
-    """Ask an external weather service for the current conditions.
-
-    Use this whenever you need live weather information, for example before
-    going outside. The reply is a short JSON document.
-
-    Args:
-        location: Name of the place to query, e.g. "Station Delta".
-        unit: Temperature unit to report in, either "celsius" or "fahrenheit".
-    """
-    logger.debug(
-        f"Executing get_weather for location='{location}' in unit='{unit}'"
-    )
-    # In a real environment, an external API call would occur here
-    return json.dumps(
-        {
-            "location": location,
-            "temperature": 25,
-            "unit": unit,
-            "condition": "Sunny",
-        }
-    )
 
 
 ## Internal helpers (not exposed to the LLM)
@@ -474,7 +463,7 @@ def _perform_action(
 
 
 ## Perception Tools
-@TM.register()
+@TM.register(observable=False)
 def examine_surroundings(actor: Actor, dm: DungeonMaster) -> str:
     """Look around your current location and learn what is around you.
 
@@ -484,7 +473,7 @@ def examine_surroundings(actor: Actor, dm: DungeonMaster) -> str:
     room = _current_room(actor, dm)
     if room is None:
         return "You are lost and cannot make out where you are."
-    return dm.describe_surroundings(actor)
+    return "\n".join([dm.room_enter(actor), dm.describe_surroundings(actor)])
 
 
 ## Inventory
@@ -541,7 +530,7 @@ def interact_with(
     return result
 
 
-@TM.register()
+@TM.register(observable=False)
 def see_inventory(actor: Actor, dm: DungeonMaster) -> str:
     """List everything you are currently carrying.
 
@@ -633,7 +622,7 @@ def speak(dialogue: str, actor: Actor, dm: DungeonMaster) -> str:
     return f'You say: "{dialogue}"'
 
 
-@TM.register()
+@TM.register(observable=False)
 def log_internal_state(
     thought_string: str, affinity_delta: int, actor: Actor, dm: DungeonMaster
 ) -> str:
@@ -654,7 +643,7 @@ def log_internal_state(
 
 
 ## Tasks (read-only; completion is verified by the narrator)
-@TM.register()
+@TM.register(observable=False)
 def see_todos(actor: Actor, dm: DungeonMaster) -> str:
     """List the tasks assigned to you and their current status.
 
@@ -666,7 +655,7 @@ def see_todos(actor: Actor, dm: DungeonMaster) -> str:
     return dm.describe_todos(actor)
 
 
-@TM.register()
+@TM.register(observable=False)
 def see_todo(todo_id: str, actor: Actor, dm: DungeonMaster) -> str:
     """Show full details of one of the tasks assigned to you.
 
