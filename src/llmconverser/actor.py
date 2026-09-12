@@ -7,8 +7,8 @@ from llmconverser.structures import Inventory, Skills
 
 
 class LLMClient:
-    def __init__(self, tools):
-        self.tools = tools
+    def __init__(self, tool_manager):
+        self.tool_manager = tool_manager
         self.schema = {
             "schema": {
                 "type": "object",
@@ -27,7 +27,7 @@ class LLMClient:
             }
         }
 
-        logger.info(
+        logger.debug(
             "Initializing OpenAI client bound to local llama.cpp server."
         )
 
@@ -60,7 +60,7 @@ class LLMClient:
                 model="ggml-org/gemma-4-E4B-it-GGUF",
                 messages=history,
                 temperature=0.7,
-                tools=self.tools.get_schemas(),
+                tools=self.tool_manager.get_schemas(),
                 tool_choice="auto",
                 user=actor.name,  # this is not strictly necessary though helps
             )
@@ -72,13 +72,14 @@ class LLMClient:
                 )
                 return (None, None)
 
-            tool_responses = self.tools.execute_tool_calls(
+            tool_responses = self.tool_manager.execute_tool_calls(
                 message.tool_calls, actor, dm
             )
             return (response, tool_responses)
 
         except Exception as e:
             logger.error(f"Error contacting server: {e}")
+            breakpoint()
             return (None, None)
 
 
@@ -97,6 +98,7 @@ class Actor:
         self.health = 100
         self.hunger = 100  # more means less hungry, decreases over time
         self.history = [{"role": "system", "content": system}]
+        logger.debug(f"Initializing history with system prompt:\n {system}")
         self.location: tuple = (0, 0)
         self.affinity = 0
 
@@ -143,17 +145,43 @@ class Actor:
                 if response is None or tool_responses is None:
                     continue
 
-                # gemma4's tool call response template
-                # see: https://ai.google.dev/gemma/docs/capabilities/text/function-calling-gemma4
-                entry = {
+                message = response.choices[0].message
+
+                # Use model_dump() or build the standard schema preserving tool_call ids
+                assistant_entry = {
                     "role": "assistant",
-                    "tool_calls": response.choices[0].message.tool_calls,
-                    "tool_responses": tool_responses,
+                    "content": message.content or "",
+                    "tool_calls": [
+                        {
+                            "id": tc.id,
+                            "type": "function",
+                            "function": {
+                                "name": tc.function.name,
+                                "arguments": tc.function.arguments,
+                            },
+                        }
+                        for tc in message.tool_calls
+                    ],
                 }
-                self.history.append(entry)
+                self.history.append(assistant_entry)
+
+                # tool_responses should align with message.tool_calls by index or ID
+                for tc, tr in zip(message.tool_calls, tool_responses):
+                    tool_entry = {
+                        "role": "tool",
+                        "tool_call_id": tc.id,
+                        "name": tc.function.name,
+                        # Content must be a string (serialize dicts to JSON if needed)
+                        "content": json.dumps(tr)
+                        if isinstance(tr, (dict, list))
+                        else str(tr),
+                    }
+                    self.history.append(tool_entry)
+
                 self._actor_response_num += 1
                 self._tool_call_num += len(tool_responses)
-                return entry
+                return tool_responses
+
             except Exception as e:
                 logger.error(f"Error: {e}")
 
@@ -178,8 +206,8 @@ def sanitize(response: str):
     return json.loads(sanitized_string)
 
 
-def create_actors(tools):
-    client = LLMClient(tools)
+def create_actors(tool_manager):
+    client = LLMClient(tool_manager)
     maya_system = """### System Prompt: Maya Lin (The Engineer)
 
     You are Maya Lin, the sole mechanic and engineer at Station Delta during the Antarctic winter. You must never break character.
@@ -189,6 +217,8 @@ def create_actors(tools):
     - **Speaking Style:** Sarcastic, informal, and direct. You speak quickly, use technical jargon, and swear casually. You hate dead air and often fill silence with snark.
         
     - **View of Elias Thorne:** You think he is an uptight, miserable stick-in-the-mud. However, you respect his intellect. You enjoy gently teasing him to see him get flustered.
+
+    The user is the game engine trying to help you complete the tasks and create a narrative. Using the tools you are presented, you may or may not complete your given tasks, this is all up to you. You are the main character in this game, you can act as you wish.
     """
     elias_system = """### System Prompt: Dr. Elias Thorne (The Meteorologist)
 
@@ -199,6 +229,8 @@ def create_actors(tools):
     - **Speaking Style:** Formal, precise, and slightly verbose. You never use slang. When you are stressed or out of your comfort zone, you tend to stutter slightly, clear your throat, and quote station protocol.
         
     - **Initial View of Maya Lin:** You view her as a walking hazard who disrespects your pristine environment. Her chaos gives you a headache. Yet, you are deeply intimidated by her raw capability.
+
+    The user is the game engine trying to help you complete the tasks and create a narrative. Using the tools you are presented, you may or may not complete your given tasks, this is all up to you. You are the main character in this game, you can act as you wish.
     """
     maya = Actor(client=client, name="Maya", system=maya_system)
     elias = Actor(client=client, name="Elias", system=elias_system)

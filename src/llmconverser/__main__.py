@@ -3,19 +3,20 @@ from loguru import logger
 from llmconverser.actor import create_actors
 from llmconverser.dm import initialize_dungeon_master
 from llmconverser.objectives import (
-    CarriesCheck,
+    CarriesCheck,  # noqa
     Condition,
     ItemStateCheck,
+    SkillsAtLeastCheck,
     Todo,
 )
 from llmconverser.tools import TM
 
 
-def setup_logging():
+def setup_logging(enable_file_logging: bool = True):
     import sys
 
     # Define the custom level (severity > 50 ensures highest priority)
-    logger.level("GAME", no=60, color="<bold><magenta>", icon="🎮")
+    logger.level("GAME", no=60, color="<bold><magenta>")
 
     # Add dynamic method logger.game(...) to the logger instance
     logger.__class__.game = lambda self, message, *args, **kwargs: self.opt(
@@ -23,12 +24,17 @@ def setup_logging():
     ).log("GAME", message, *args, **kwargs)
 
     logger.remove()
-    logger.add(
-        sys.stderr,
-        format="<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>",
-    )
 
-    logger.game("Logger setup completed...")
+    # stderr output
+    format_ = "<green>{time:DD/MM|HH:mm:ss}</green>|<level>{level: <7}</level>|<cyan>{file}:{function}:{line}</cyan>| <level>{message}</level>"
+    logger.add(sys.stderr, format=format_)
+
+    # file output
+    if enable_file_logging:
+        filename = "logs/llmconverser_{time}.log"
+        logger.add(filename, format=format_)
+
+    logger.debug("Logger setup completed...")
 
 
 def setup_scenario(dm):
@@ -44,7 +50,7 @@ def setup_scenario(dm):
                 "Restore the heat engine in the Heat Engine Room to working "
                 "order so the station stays warm."
             ),
-            assigned_to="maya",
+            assigned_to="Maya",
             required=True,
             condition=Condition(
                 item_state=ItemStateCheck(
@@ -54,21 +60,46 @@ def setup_scenario(dm):
         )
     )
 
+    # dm.assign_todo(
+    #     Todo(
+    #         id="locate-flare-gun",
+    #         title="Recover the flare gun",
+    #         description=(
+    #             "Bring the flare gun from the Airlock Staging area so it can "
+    #             "be used for emergency signalling."
+    #         ),
+    #         assigned_to="elias",
+    #         required=True,
+    #         condition=Condition(
+    #             carries=CarriesCheck(actor="elias", item_id="item_flare_gun")
+    #         ),
+    #     )
+    # )
+
     dm.assign_todo(
         Todo(
-            id="locate-flare-gun",
-            title="Recover the flare gun",
+            id="make-maya-laugh",
+            title="Make Maya laugh",
             description=(
-                "Bring the flare gun from the Airlock Staging area so it can "
-                "be used for emergency signalling."
+                "Make Maya laugh by speaking (maybe some jokes?) or by acting."
             ),
             assigned_to="elias",
-            required=False,
+            required=True,
             condition=Condition(
-                carries=CarriesCheck(actor="elias", item_id="item_flare_gun")
+                skills_at_least=SkillsAtLeastCheck(actor="elias", charisma=12)
             ),
         )
     )
+
+
+def play_turn(dm, actor):
+    dm_answer = dm.compose_for_tool_call(actor)
+    logger.game(dm_answer)
+
+    actor_tools_answer = actor.answer_tool(dm_answer, dm)
+    logger.debug(actor_tools_answer)
+    for tr in actor_tools_answer:
+        logger.game(tr.get("response"))
 
 
 def main():
@@ -86,27 +117,15 @@ def main():
     # NOTE(burak): this is not extensible on purpose. Write abstractions later.
     while True:
         try:
-            # DM
-            dm_for_maya = dm.compose_for_tool_call(maya)
-            logger.game(dm_for_maya)
+            logger.game(f"############# ROUND {dm.round}")
+            play_turn(dm, maya)
+            play_turn(dm, elias)
 
-            # Maya
-            maya_tools = maya.answer_tool(dm_for_maya, dm)
-            logger.game(maya_tools)
-
-            # DM
-            dm_for_elias = dm.compose_for_tool_call(elias)
-            logger.game(dm_for_elias)
-
-            # Elias
-            elias_tools = elias.answer_tool(dm_for_elias, dm)
-            logger.game(elias_tools)
-
-            if dm.round % 5 == 0:
+            if dm.round % 5 == 4:
                 logger.warning("Ask for structured affinity changes now.")
 
             for todo in dm.end_of_round():
-                logger.info(f"TODO completed: {todo.title}")
+                logger.success(f"TODO completed: {todo.title}")
 
             if dm.scenario_complete():
                 logger.info(

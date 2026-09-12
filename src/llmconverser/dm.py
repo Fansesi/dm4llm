@@ -30,7 +30,9 @@ class DungeonMaster:
             )
             return ""
         return (
-            self.describe_surroundings(actor)
+            # TODO(burak): this needs to be changed, we are constantly giving
+            # the same prompt over and over again.
+            self.room_enter(actor)
             + "\nAnswer in JSON with your thoughts, your spoken dialogue and "
             "how your affinity toward the other crew member changed."
         )
@@ -44,7 +46,7 @@ class DungeonMaster:
             return "You are lost and cannot determine your location."
 
         parts = [
-            self.describe_surroundings(actor),
+            self.room_enter(actor),
             self._inventory_summary(actor),
         ]
 
@@ -233,18 +235,24 @@ class DungeonMaster:
         self.internal_log.append(entry)
         return entry
 
-    def describe_surroundings(self, actor: Actor) -> str:
+    def describe_surroundings(self, actor: Actor):
+        room = self.map.get_room(*actor.location)
+        lines = []
+        if room.includes:
+            lines.append("You notice the following items here:")
+            lines += [f"- {it.id}: {it.desc}" for it in room.includes]
+        else:
+            lines.append("There are no items in this room.")
+
+        return "\n".join(lines)
+
+    def room_enter(self, actor: Actor) -> str:
         """Describe the actor's current room, its items, company and exits."""
         room = self.map.get_room(*actor.location)
         if room is None:
             return "You are lost and cannot determine your location."
 
         lines = [f"You are in the {room.name} ({room.id})."]
-        if room.includes:
-            lines.append("You notice the following items here:")
-            lines += [f"- {it.id}: {it.desc}" for it in room.includes]
-        else:
-            lines.append("There are no items in this room.")
 
         others = [a for a in self.actors_in(room.id) if a is not actor]
         if others:
