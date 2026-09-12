@@ -27,9 +27,10 @@ from llmconverser.objectives import (
     SkillsAtLeastCheck,
     Todo,
     TodoStatus,
+    describe_unmet,
     evaluate,
 )
-from llmconverser.structures import Action
+from llmconverser.structures import Action, ActionInfo
 from llmconverser.tools import (
     TM,
     interact_with,
@@ -40,6 +41,20 @@ from llmconverser.tools import (
 )
 
 
+def allow_all_items(dm):
+    """Give every item a baseline ActionInfo for each Action.
+
+    Items only support the actions they explicitly declare, so tests that are
+    not about gating must grant the actions they exercise.
+    """
+    baseline = [ActionInfo(action=member, additional="") for member in Action]
+    for room in dm.map.rooms.values():
+        for index, item in enumerate(room.includes):
+            room.includes[index] = item.model_copy(
+                update={"actions": list(baseline)}
+            )
+
+
 def make_world():
     """A fresh world with Maya and Elias both in the Heat Engine Room."""
     dm = initialize_dungeon_master()
@@ -47,6 +62,7 @@ def make_world():
     elias = Actor(client=None, name="Elias")
     dm.register_actor(maya)
     dm.register_actor(elias)
+    allow_all_items(dm)
     return dm, maya, elias
 
 
@@ -445,6 +461,92 @@ def test_see_todos_and_see_todo_text():
     # an actor cannot read another actor's task, and unknown ids are reported
     assert "not one of your tasks" in see_todo("fix-heat-engine", elias, dm)
     assert "no task with the id 'nope'" in see_todo("nope", maya, dm)
+
+
+def test_describe_unmet_condition():
+    dm, _maya, _elias = make_world()
+
+    # a satisfied Condition has no reasons
+    met = Condition(
+        actor_at=ActorAtCheck(actor="maya", room_id="room_heat_engine")
+    )
+    assert describe_unmet(met, dm) == []
+
+    # item_state leaf reports the requirement and the current state
+    dm.item_state("item_heat_engine").functional = False
+    reasons = describe_unmet(
+        Condition(
+            item_state=ItemStateCheck(
+                item_id="item_heat_engine", functional=True
+            )
+        ),
+        dm,
+    )
+    assert reasons and "in working order" in reasons[0].lower()
+    assert "broken" in reasons[0].lower()
+
+    # carries and skills leaves name what is missing
+    reasons = describe_unmet(
+        Condition(carries=CarriesCheck(actor="maya", item_id="item_wrench")),
+        dm,
+    )
+    assert reasons and "item_wrench" in reasons[0]
+
+    reasons = describe_unmet(
+        Condition(
+            skills_at_least=SkillsAtLeastCheck(actor="maya", dexterity=99)
+        ),
+        dm,
+    )
+    assert reasons and "dexterity" in reasons[0]
+
+    # an implicit AND lists only the failing leaf
+    combined = Condition(
+        carries=CarriesCheck(actor="maya", item_id="item_wrench"),
+        actor_at=ActorAtCheck(actor="maya", room_id="room_heat_engine"),
+    )
+    reasons = describe_unmet(combined, dm)
+    assert len(reasons) == 1
+    assert "item_wrench" in reasons[0]
+
+    # `not_` complains only when the forbidden Condition currently holds
+    allowed = Condition(
+        actor_at=ActorAtCheck(actor="maya", room_id="room_heat_engine")
+    )
+    assert describe_unmet(Condition(not_=allowed), dm)
+    assert (
+        describe_unmet(
+            Condition(
+                not_=Condition(
+                    actor_at=ActorAtCheck(
+                        actor="maya", room_id="room_biology_lab"
+                    )
+                )
+            ),
+            dm,
+        )
+        == []
+    )
+
+    # `all` surfaces the failing branches, `any` needs every branch to fail
+    assert describe_unmet(Condition(all=[allowed, combined]), dm)
+    failing_any = Condition(
+        any=[
+            Condition(
+                carries=CarriesCheck(actor="maya", item_id="item_wrench")
+            ),
+            Condition(
+                actor_at=ActorAtCheck(actor="maya", room_id="room_biology_lab")
+            ),
+        ]
+    )
+    assert describe_unmet(failing_any, dm)
+    assert describe_unmet(Condition(any=[allowed, failing_any]), dm) == []
+
+    # a custom predicate that fails is reported generically
+    assert describe_unmet(Condition(custom=lambda dungeon: False), dm) == [
+        "a special requirement is not met"
+    ]
 
 
 if __name__ == "__main__":

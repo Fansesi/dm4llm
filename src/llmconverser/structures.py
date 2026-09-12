@@ -2,7 +2,15 @@ from dataclasses import field
 from enum import IntFlag, auto
 from pathlib import Path
 
-from pydantic import BaseModel, Field, field_serializer, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_serializer,
+    field_validator,
+)
+
+from llmconverser.objectives import Condition, evaluate
 
 
 class Skills(BaseModel):
@@ -42,13 +50,42 @@ class Event(BaseModel):
     desc: str
 
 
+class ActionInfo(BaseModel):
+    """Higher level Action class for holding Condition, duration and additional
+    information logic."""
+
+    model_config = ConfigDict(frozen=True)
+
+    action: Action
+    duration: int = field(default=1)
+    condition: Condition | None = None
+    # Extra information revealed whenever the action succeeds while the
+    # Condition (if any) holds.
+    additional: str = ""
+    # Optional text returned when the action is refused because the Condition
+    # does not hold; when unset the refusal is explained from the Condition.
+    failure_message: str | None = None
+
+    # So that we don't write 1,2,4,8 etc. and write "action": "FIX"
+    @field_validator("action", mode="before")
+    @classmethod
+    def _accept_action_name(cls, value):
+        if isinstance(value, str):
+            try:
+                return Action[value.strip().upper()]
+            except KeyError as exc:
+                raise ValueError(f"unknown action '{value}'") from exc
+        return value
+
 class Item(BaseModel):
+    """Item with id, short desc, weight and allowed actions."""
+
+    model_config = ConfigDict(frozen=True)
+
     id: str
     desc: str
     weight: float  # in kilograms
-
-    # Action and its required time in rounds
-    allowed_duration: set[dict[Action, int]] = field(default_factory=set)
+    actions: list[ActionInfo] = field(default_factory=list)
 
     @property
     def name(self):
@@ -61,11 +98,25 @@ class Item(BaseModel):
         name = " ".join(n.capitalize() for n in name.split("_"))
         return name
 
-    def can_perform(self, action: Action | list[Action]) -> bool:
-        if isinstance(action, Action):
-            action = [action]
+    def matching_actions(self, action: Action) -> list[ActionInfo]:
+        """ActionInfo entries on this item that declare the given action.
 
-        return all(bool(self.allowed_duration.keys() & a) for a in action)
+        An item only supports the actions it declares, so an empty result means
+        the action is not available on this item at all.
+        """
+        return [info for info in self.actions if info.action & action]
+
+    def satisfied_actions(self, action: Action, dm) -> list[ActionInfo]:
+        """Declared entries for an action whose Condition currently holds.
+
+        Entries without a Condition are always satisfied. An empty result for a
+        declared action means its prerequisites are not met right now.
+        """
+        return [
+            info
+            for info in self.matching_actions(action)
+            if info.condition is None or evaluate(info.condition, dm)
+        ]
 
 
 class Inventory(BaseModel):

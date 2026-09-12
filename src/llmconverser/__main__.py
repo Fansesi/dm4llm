@@ -11,6 +11,26 @@ from llmconverser.objectives import (
 from llmconverser.tools import TM
 
 
+def setup_logging():
+    import sys
+
+    # Define the custom level (severity > 50 ensures highest priority)
+    logger.level("GAME", no=60, color="<bold><magenta>", icon="🎮")
+
+    # Add dynamic method logger.game(...) to the logger instance
+    logger.__class__.game = lambda self, message, *args, **kwargs: self.opt(
+        depth=1
+    ).log("GAME", message, *args, **kwargs)
+
+    logger.remove()
+    logger.add(
+        sys.stderr,
+        format="<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>",
+    )
+
+    logger.game("Logger setup completed...")
+
+
 def setup_scenario(dm):
     """Seed the initial world state and assign the example objectives."""
     # The heating is failing when the scenario starts, so fixing it is real work.
@@ -52,6 +72,8 @@ def setup_scenario(dm):
 
 
 def main():
+    setup_logging()
+
     # Initialization
     maya, elias = create_actors(TM)
     dm = initialize_dungeon_master()
@@ -60,12 +82,28 @@ def main():
     dm.register_actor(elias)
     setup_scenario(dm)
 
-    # gameplay loop: one full actor pass per round, then the DM verifies tasks
+    # Main gameplay loop
+    # NOTE(burak): this is not extensible on purpose. Write abstractions later.
     while True:
         try:
-            # DM - Maya - DM - Elias
-            maya.answer_tool(dm.compose_for_tool_call(maya), dm)
-            elias.answer_tool(dm.compose_for_tool_call(elias), dm)
+            # DM
+            dm_for_maya = dm.compose_for_tool_call(maya)
+            logger.game(dm_for_maya)
+
+            # Maya
+            maya_tools = maya.answer_tool(dm_for_maya, dm)
+            logger.game(maya_tools)
+
+            # DM
+            dm_for_elias = dm.compose_for_tool_call(elias)
+            logger.game(dm_for_elias)
+
+            # Elias
+            elias_tools = elias.answer_tool(dm_for_elias, dm)
+            logger.game(elias_tools)
+
+            if dm.round % 5 == 0:
+                logger.warning("Ask for structured affinity changes now.")
 
             for todo in dm.end_of_round():
                 logger.info(f"TODO completed: {todo.title}")
@@ -78,6 +116,7 @@ def main():
                 break
 
         except KeyboardInterrupt:
+            logger.game("Game ends.")
             break
 
 

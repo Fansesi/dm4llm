@@ -145,16 +145,15 @@ class Actor:
 
                 # gemma4's tool call response template
                 # see: https://ai.google.dev/gemma/docs/capabilities/text/function-calling-gemma4
-                self.history.append(
-                    {
-                        "role": "assistant",
-                        "tool_calls": response.choices[0].message.tool_calls,
-                        "tool_responses": tool_responses,
-                    }
-                )
+                entry = {
+                    "role": "assistant",
+                    "tool_calls": response.choices[0].message.tool_calls,
+                    "tool_responses": tool_responses,
+                }
+                self.history.append(entry)
                 self._actor_response_num += 1
                 self._tool_call_num += len(tool_responses)
-                return
+                return entry
             except Exception as e:
                 logger.error(f"Error: {e}")
 

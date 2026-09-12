@@ -10,6 +10,7 @@ from loguru import logger
 
 from llmconverser.actor import Actor
 from llmconverser.dm import DungeonMaster
+from llmconverser.objectives import describe_unmet
 from llmconverser.structures import Action
 
 # Map Python primitive types to JSON Schema types
@@ -320,6 +321,158 @@ def _state_summary(state):
     return f"It is currently {', '.join(parts)}."
 
 
+def _declared_action_names(item) -> list[str]:
+    """Names of the Action members this item explicitly declares."""
+    return [
+        member.name
+        for member in Action
+        if any(info.action & member for info in item.actions)
+    ]
+
+
+def _action_unavailable(item, action: Action) -> str:
+    """Refusal for an action the item does not declare at all."""
+    name = item.name
+    declared = _declared_action_names(item)
+    if not declared:
+        return (
+            f"You try to {action.name} the {name}, but it offers no actions "
+            "you can perform on it."
+        )
+    return (
+        f"You cannot {action.name} the {name}: that is not something it "
+        "supports. Actions you can perform on it: "
+        f"{', '.join(declared)}."
+    )
+
+
+def _action_blocked(item, action: Action, matching, dm) -> str:
+    """Refusal for a declared action whose Condition does not hold."""
+    name = item.name
+    explicit = next(
+        (info.failure_message for info in matching if info.failure_message),
+        None,
+    )
+    if explicit:
+        return explicit
+
+    reasons: list[str] = []
+    for info in matching:
+        if info.condition is None:
+            continue
+        for reason in describe_unmet(info.condition, dm):
+            if reason not in reasons:
+                reasons.append(reason)
+
+    if not reasons:
+        reasons.append("the right conditions are not met yet.")
+
+    detail = "\n".join(f"- {reason}" for reason in reasons)
+    return f"You cannot {action.name} the {name} yet.\n{detail}"
+
+
+def _perform_action(
+    item, action: Action, actor, dm, source
+) -> tuple[bool, str]:
+    """Run the world logic for a single action, returning (succeeded, message).
+
+    A failed action changes nothing, so its additional information is never
+    revealed.
+    """
+    name = item.name
+    room = _current_room(actor, dm)
+    state = dm.item_state(item.id)
+
+    if action == Action.TAKE:
+        if source == "inventory":
+            return False, f"You are already carrying the {name}."
+        if room is None:
+            return False, "You cannot take anything while you are lost."
+        room.includes.remove(item)
+        actor.inventory.add(item)
+        return True, (
+            f"You pick up the {name} and store it in your inventory "
+            f"(total carried weight: {actor.inventory.weight:.1f} kg)."
+        )
+
+    if action == Action.DROP:
+        if source != "inventory":
+            return False, (
+                f"The {name} is not in your inventory, "
+                "so there is nothing to drop."
+            )
+        if room is None:
+            return False, "You cannot drop anything while you are lost."
+        actor.inventory.remove(item)
+        room.includes.append(item)
+        return True, f"You set the {name} down here in {room.name}."
+
+    if action == Action.INSPECT:
+        return True, (
+            f"You take a closer look at the {name}.\n"
+            f"{item.desc}\n{_state_summary(state)}"
+        )
+
+    if action == Action.READ:
+        return True, f"You read the {name}.\n{item.desc}"
+
+    if action == Action.TURN_ON:
+        if not state.functional:
+            return False, f"The {name} is broken and will not power on."
+        if state.powered_on:
+            return False, f"The {name} is already powered on."
+        state.powered_on = True
+        return True, f"You switch the {name} on and it hums to life."
+
+    if action == Action.TURN_OFF:
+        if not state.powered_on:
+            return False, f"The {name} is already switched off."
+        state.powered_on = False
+        return True, f"You switch the {name} off."
+
+    if action == Action.OPEN:
+        if state.open:
+            return False, f"The {name} is already open."
+        if state.locked:
+            return False, (
+                f"The {name} is locked. Unlock it before you can open it."
+            )
+        state.open = True
+        return True, f"You open the {name}."
+
+    if action == Action.CLOSE:
+        if not state.open:
+            return False, f"The {name} is already closed."
+        state.open = False
+        return True, f"You close the {name}."
+
+    if action == Action.UNLOCK:
+        if not state.locked:
+            return False, f"The {name} is not locked."
+        state.locked = False
+        return True, f"You unlock the {name}."
+
+    if action == Action.USE:
+        if state.used:
+            return False, f"You have already used the {name}."
+        state.used = True
+        return True, f"You use the {name}: {item.desc}"
+
+    if action == Action.FIX:
+        if state.functional:
+            return False, f"The {name} appears to be in working order already."
+        state.functional = True
+        return True, f"You repair the {name}. It is functional again."
+
+    if action == Action.SABOTAGE:
+        if not state.functional:
+            return False, f"The {name} is already broken."
+        state.functional = False
+        return True, f"You sabotage the {name}. It stops working."
+
+    return False, f"{action.name} is not supported for the {name}."
+
+
 ## Perception Tools
 @TM.register()
 def examine_surroundings(actor: Actor, dm: DungeonMaster) -> str:
@@ -342,8 +495,11 @@ def interact_with(
     """Act on an item that is physically near you or that you are carrying.
 
     The item must be lying in your current room or already in your inventory.
-    Depending on the action, the item is picked up, put down, inspected, read,
-    switched on or off, opened, closed, unlocked, used, repaired or sabotaged.
+    An item only supports the actions it declares; asking it to do anything
+    else is refused and the reply lists what it can do. Some actions also have
+    requirements that must already hold - if they do not, the reply explains
+    what is still missing and nothing changes. Whenever an action succeeds it
+    may reveal extra details about the item.
     Items you carry stay with you when you move between rooms.
 
     Args:
@@ -367,100 +523,22 @@ def interact_with(
             f"Choose one of: {choices}."
         )
 
-    name = item.name
-    room = _current_room(actor, dm)
+    matching = item.matching_actions(action)
+    if not matching:
+        return _action_unavailable(item, action)
 
-    state = dm.item_state(item.id)
+    allowed = item.satisfied_actions(action, dm)
+    if not allowed:
+        return _action_blocked(item, action, matching, dm)
 
-    if action == Action.TAKE:
-        if source == "inventory":
-            return f"You are already carrying the {name}."
-        if room is None:
-            return "You cannot take anything while you are lost."
-        room.includes.remove(item)
-        actor.inventory.add(item)
-        return (
-            f"You pick up the {name} and store it in your inventory "
-            f"(total carried weight: {actor.inventory.weight:.1f} kg)."
-        )
+    succeeded, result = _perform_action(item, action, actor, dm, source)
+    if not succeeded:
+        return result
 
-    if action == Action.DROP:
-        if source != "inventory":
-            return (
-                f"The {name} is not in your inventory, "
-                "so there is nothing to drop."
-            )
-        if room is None:
-            return "You cannot drop anything while you are lost."
-        actor.inventory.remove(item)
-        room.includes.append(item)
-        return f"You set the {name} down here in {room.name}."
-
-    if action == Action.INSPECT:
-        return (
-            f"You take a closer look at the {name}.\n"
-            f"{item.desc}\n{_state_summary(state)}"
-        )
-
-    if action == Action.READ:
-        return f"You read the {name}.\n{item.desc}"
-
-    if action == Action.TURN_ON:
-        if not state.functional:
-            return f"The {name} is broken and will not power on."
-        if state.powered_on:
-            return f"The {name} is already powered on."
-        state.powered_on = True
-        return f"You switch the {name} on and it hums to life."
-
-    if action == Action.TURN_OFF:
-        if not state.powered_on:
-            return f"The {name} is already switched off."
-        state.powered_on = False
-        return f"You switch the {name} off."
-
-    if action == Action.OPEN:
-        if state.open:
-            return f"The {name} is already open."
-        if state.locked:
-            return f"The {name} is locked. Unlock it before you can open it."
-        state.open = True
-        return f"You open the {name}."
-
-    if action == Action.CLOSE:
-        if not state.open:
-            return f"The {name} is already closed."
-        state.open = False
-        return f"You close the {name}."
-
-    if action == Action.UNLOCK:
-        if not state.locked:
-            return f"The {name} is not locked."
-        state.locked = False
-        return f"You unlock the {name}."
-
-    if action == Action.USE:
-        if state.used:
-            return f"You have already used the {name}."
-        state.used = True
-        return f"You use the {name}: {item.desc}"
-
-    if action == Action.FIX:
-        if state.functional:
-            return f"The {name} appears to be in working order already."
-        state.functional = True
-        return f"You repair the {name}. It is functional again."
-
-    if action == Action.SABOTAGE:
-        if not state.functional:
-            return f"The {name} is already broken."
-        state.functional = False
-        return f"You sabotage the {name}. It stops working."
-
-    return (
-        f"'{action_type}' is not supported for the {name}. Choose a valid "
-        "action such as TAKE, DROP, INSPECT, READ, USE, FIX or TURN_ON."
-    )
+    extra = [info.additional for info in allowed if info.additional]
+    if extra:
+        result = "\n".join([result, *extra])
+    return result
 
 
 @TM.register()

@@ -36,6 +36,10 @@ Registered checks:
   same_room          several named actors are all in the same room
   affinity_at_least  a named actor's affinity is at least a given value
   skills_at_least    a named actor's skills are at least the given values
+
+``describe_condition`` renders a Condition as prose; ``describe_unmet`` returns
+only the requirements that currently fail, so callers can narrate to an actor
+why an action was refused.
 """
 
 from collections.abc import Callable
@@ -153,6 +157,7 @@ class Condition(BaseModel):
         extra="forbid",
         populate_by_name=True,
         arbitrary_types_allowed=True,
+        frozen=True,
     )
 
     # Combinators
@@ -284,6 +289,185 @@ def evaluate(condition: Condition, dm) -> bool:
         elif not _CHECK_EVALUATORS[name](value, dm):
             return False
     return True
+
+
+# --- Human-readable Condition explanations ---------------------------------
+
+
+def _describe_item_state(params: ItemStateCheck, dm) -> tuple[str, str | None]:
+    state = dm.item_state(params.item_id)
+    labels = {
+        "powered_on": ("powered on", "powered off"),
+        "open": ("open", "closed"),
+        "locked": ("locked", "unlocked"),
+        "functional": ("in working order", "broken"),
+        "used": ("already used", "still unused"),
+    }
+    wanted: list[str] = []
+    current: list[str] = []
+    for name in ("powered_on", "open", "locked", "functional", "used"):
+        expected = getattr(params, name)
+        if expected is None:
+            continue
+        yes, no = labels[name]
+        wanted.append(yes if expected else no)
+        current.append(yes if getattr(state, name) else no)
+    requirement = f"the item {params.item_id} must be " + " and ".join(wanted)
+    return requirement, "it is currently " + " and ".join(current)
+
+
+def _describe_carries(params: CarriesCheck, dm) -> tuple[str, str | None]:
+    requirement = f"{params.actor} must be carrying '{params.item_id}'"
+    actor = _resolve(dm, params.actor)
+    if actor is None:
+        return requirement, None
+    carried = actor.inventory.get(params.item_id) is not None
+    return requirement, "it is" if carried else "it is not"
+
+
+def _describe_room_contains(
+    params: RoomContainsCheck, dm
+) -> tuple[str, str | None]:
+    requirement = f"room '{params.room_id}' must contain '{params.item_id}'"
+    coord = dm.map.coord_of(params.room_id)
+    room = dm.map.get_room(*coord) if coord is not None else None
+    if room is None:
+        return requirement, None
+    present = any(item.id == params.item_id for item in room.includes)
+    return requirement, "it does" if present else "it does not"
+
+
+def _describe_actor_at(params: ActorAtCheck, dm) -> tuple[str, str | None]:
+    requirement = f"{params.actor} must be in room '{params.room_id}'"
+    actor = _resolve(dm, params.actor)
+    if actor is None:
+        return requirement, None
+    coord = dm.map.coord_of(params.room_id)
+    return (
+        requirement,
+        "they are" if coord == actor.location else "they are not",
+    )
+
+
+def _describe_same_room(params: SameRoomCheck, dm) -> tuple[str, str | None]:
+    joined = " and ".join(params.actors)
+    requirement = f"{joined} must all be in the same room"
+    resolved = [_resolve(dm, name) for name in params.actors]
+    if any(actor is None for actor in resolved):
+        return requirement, None
+    together = len({actor.location for actor in resolved}) == 1
+    return requirement, "they are together" if together else "they are apart"
+
+
+def _describe_affinity_at_least(
+    params: AffinityAtLeastCheck, dm
+) -> tuple[str, str | None]:
+    requirement = (
+        f"{params.actor} must have an affinity of at least {params.minimum}"
+    )
+    actor = _resolve(dm, params.actor)
+    if actor is None:
+        return requirement, None
+    return requirement, f"it is {actor.affinity}"
+
+
+def _describe_skills_at_least(
+    params: SkillsAtLeastCheck, dm
+) -> tuple[str, str | None]:
+    wanted = [
+        f"{name} >= {getattr(params, name)}"
+        for name in SKILL_FIELDS
+        if getattr(params, name) is not None
+    ]
+    requirement = f"{params.actor} must have " + ", ".join(wanted)
+    actor = _resolve(dm, params.actor)
+    if actor is None:
+        return requirement, None
+    current = ", ".join(
+        f"{name} {getattr(actor.skills, name)}"
+        for name in SKILL_FIELDS
+        if getattr(params, name) is not None
+    )
+    return requirement, f"their skills are {current}"
+
+
+#: Condition field name -> (params, dm) -> (requirement, current) prose.
+_CHECK_DESCRIBERS: dict[str, Callable[[Any, Any], tuple[str, str | None]]] = {
+    "item_state": _describe_item_state,
+    "carries": _describe_carries,
+    "room_contains": _describe_room_contains,
+    "actor_at": _describe_actor_at,
+    "same_room": _describe_same_room,
+    "affinity_at_least": _describe_affinity_at_least,
+    "skills_at_least": _describe_skills_at_least,
+}
+
+
+def describe_condition(condition: Condition, dm) -> str:
+    """Neutral prose describing what a Condition requires, in any state."""
+    parts: list[str] = []
+    for name in type(condition).model_fields:
+        value = getattr(condition, name)
+        if value is None:
+            continue
+        if name == "all":
+            parts.append(
+                "all of: "
+                + "; ".join(describe_condition(sub, dm) for sub in value)
+            )
+        elif name == "any":
+            parts.append(
+                "at least one of: "
+                + "; ".join(describe_condition(sub, dm) for sub in value)
+            )
+        elif name == "not_":
+            parts.append(
+                "it must not be the case that " + describe_condition(value, dm)
+            )
+        elif name == "custom":
+            parts.append("a special requirement must be met")
+        else:
+            requirement, _ = _CHECK_DESCRIBERS[name](value, dm)
+            parts.append(requirement)
+    return " and ".join(parts)
+
+
+def describe_unmet(condition: Condition, dm) -> list[str]:
+    """Human-readable reasons a Condition is not currently satisfied.
+
+    Returns an empty list when the Condition holds. Only the failing parts are
+    reported, so an implicit AND lists exactly the requirements still missing.
+    """
+    reasons: list[str] = []
+    for name in type(condition).model_fields:
+        value = getattr(condition, name)
+        if value is None:
+            continue
+        if name == "all":
+            for sub in value:
+                reasons.extend(describe_unmet(sub, dm))
+        elif name == "any":
+            if not any(evaluate(sub, dm) for sub in value):
+                options = "; ".join(
+                    describe_condition(sub, dm) for sub in value
+                )
+                reasons.append(f"at least one of these must hold: {options}")
+        elif name == "not_":
+            if evaluate(value, dm):
+                reasons.append(
+                    "it must not be the case that "
+                    + describe_condition(value, dm)
+                )
+        elif name == "custom":
+            if not value(dm):
+                reasons.append("a special requirement is not met")
+        elif not _CHECK_EVALUATORS[name](value, dm):
+            requirement, current = _CHECK_DESCRIBERS[name](value, dm)
+            if current:
+                reasons.append(f"{requirement} ({current})")
+            else:
+                reasons.append(requirement)
+    return reasons
 
 
 class TodoStatus(str, Enum):

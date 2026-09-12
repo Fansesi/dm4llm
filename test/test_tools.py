@@ -14,7 +14,8 @@ sys.path.insert(
 
 from llmconverser.actor import Actor
 from llmconverser.dm import initialize_dungeon_master
-from llmconverser.structures import Action
+from llmconverser.objectives import Condition, ItemStateCheck
+from llmconverser.structures import Action, ActionInfo
 from llmconverser.tools import (
     TM,
     examine_surroundings,
@@ -27,6 +28,32 @@ from llmconverser.tools import (
 )
 
 
+def allow_all_items(dm):
+    """Give every item a baseline ActionInfo for each Action.
+
+    Items only support the actions they explicitly declare, so tests that are
+    not about gating must grant the actions they exercise.
+    """
+    baseline = [ActionInfo(action=member, additional="") for member in Action]
+    for room in dm.map.rooms.values():
+        for index, item in enumerate(room.includes):
+            room.includes[index] = item.model_copy(
+                update={"actions": list(baseline)}
+            )
+
+
+def set_item_actions(dm, item_id, *infos):
+    """Replace the declared ActionInfo entries of one room item."""
+    for room in dm.map.rooms.values():
+        for index, item in enumerate(room.includes):
+            if item.id == item_id:
+                room.includes[index] = item.model_copy(
+                    update={"actions": list(infos)}
+                )
+                return
+    raise AssertionError(f"{item_id} is not in any room")
+
+
 def make_world():
     """A fresh world with Maya and Elias both starting in the Heat Engine Room."""
     dm = initialize_dungeon_master()
@@ -34,6 +61,7 @@ def make_world():
     elias = Actor(client=None, name="Elias")
     dm.register_actor(maya)
     dm.register_actor(elias)
+    allow_all_items(dm)
     return dm, maya, elias
 
 
@@ -198,6 +226,134 @@ def test_speak_and_log_internal_state():
 
     log_internal_state("That rubbed me the wrong way.", -1, maya, dm)
     assert maya.affinity == 1
+
+
+def test_item_without_actions_refuses_everything():
+    dm, maya, elias = make_world()
+    set_item_actions(dm, "item_wrench")  # no ActionInfo declared
+
+    out = interact_with("item_wrench", Action.TAKE, maya, dm)
+    assert "offers no actions" in out
+    assert maya.inventory.get("item_wrench") is None
+
+
+def test_undeclared_action_lists_available_actions():
+    dm, maya, elias = make_world()
+    set_item_actions(
+        dm, "item_metal_toolbox", ActionInfo(action=Action.OPEN, additional="")
+    )
+
+    out = interact_with("item_metal_toolbox", Action.TAKE, maya, dm)
+    assert "cannot TAKE" in out
+    assert "OPEN" in out
+    assert maya.inventory.get("item_metal_toolbox") is None
+
+
+def test_declared_action_blocked_until_condition_holds():
+    dm, maya, elias = make_world()
+    set_item_actions(
+        dm,
+        "item_metal_toolbox",
+        ActionInfo(
+            action=Action.OPEN,
+            condition=Condition(
+                item_state=ItemStateCheck(
+                    item_id="item_metal_toolbox", locked=False
+                )
+            ),
+            additional="Inside you find a spare pressure valve.",
+        ),
+    )
+
+    dm.item_state("item_metal_toolbox").locked = True
+    out = interact_with("item_metal_toolbox", Action.OPEN, maya, dm)
+    assert "cannot OPEN" in out
+    assert "locked" in out.lower()
+    assert dm.item_state("item_metal_toolbox").open is False
+
+    dm.item_state("item_metal_toolbox").locked = False
+    out = interact_with("item_metal_toolbox", Action.OPEN, maya, dm)
+    assert dm.item_state("item_metal_toolbox").open is True
+    assert "spare pressure valve" in out
+
+
+def test_blocked_action_prefers_explicit_failure_message():
+    dm, maya, elias = make_world()
+    set_item_actions(
+        dm,
+        "item_metal_toolbox",
+        ActionInfo(
+            action=Action.OPEN,
+            condition=Condition(
+                item_state=ItemStateCheck(
+                    item_id="item_metal_toolbox", locked=False
+                )
+            ),
+            additional="Inside: a spare valve.",
+            failure_message="The toolbox is padlocked shut.",
+        ),
+    )
+    dm.item_state("item_metal_toolbox").locked = True
+
+    out = interact_with("item_metal_toolbox", Action.OPEN, maya, dm)
+    assert out == "The toolbox is padlocked shut."
+
+
+def test_additional_revealed_only_on_success():
+    dm, maya, elias = make_world()
+    set_item_actions(
+        dm,
+        "item_wrench",
+        ActionInfo(action=Action.TAKE, additional="The grip is worn smooth."),
+        ActionInfo(
+            action=Action.INSPECT,
+            additional="A hidden compartment holds a spare pin.",
+        ),
+    )
+
+    out = interact_with("item_wrench", Action.TAKE, maya, dm)
+    assert "grip is worn smooth" in out
+
+    # a base-state refusal must not leak the additional information
+    out = interact_with("item_wrench", Action.TAKE, maya, dm)
+    assert "already carrying" in out
+    assert "grip is worn smooth" not in out
+
+    out = interact_with("item_wrench", Action.INSPECT, maya, dm)
+    assert "hidden compartment" in out
+
+
+def test_item_action_helpers_are_strict():
+    dm, maya, elias = make_world()
+
+    def toolbox():
+        return next(
+            item
+            for item in dm.map.get_room(0, 0).includes
+            if item.id == "item_metal_toolbox"
+        )
+
+    # baseline from allow_all_items declares every action without conditions
+    assert toolbox().matching_actions(Action.OPEN)
+    assert toolbox().satisfied_actions(Action.OPEN, dm)
+
+    set_item_actions(
+        dm,
+        "item_metal_toolbox",
+        ActionInfo(
+            action=Action.OPEN,
+            condition=Condition(
+                item_state=ItemStateCheck(
+                    item_id="item_metal_toolbox", locked=False
+                )
+            ),
+        ),
+    )
+    assert toolbox().matching_actions(Action.OPEN)
+    assert toolbox().matching_actions(Action.TAKE) == []
+
+    dm.item_state("item_metal_toolbox").locked = True
+    assert toolbox().satisfied_actions(Action.OPEN, dm) == []
 
 
 if __name__ == "__main__":
