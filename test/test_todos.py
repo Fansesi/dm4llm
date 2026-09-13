@@ -36,15 +36,14 @@ from llmconverser.primitives import (
     ItemState,
     Skills,
 )
-from llmconverser.world import Action, ActionInfo, Map
 from llmconverser.tools import (
     TM,
     interact_with,
     log_internal_state,
     move_to,
-    see_todo,
     see_todos,
 )
+from llmconverser.world import Action, ActionInfo, Map
 
 
 def allow_all_items(dm):
@@ -89,18 +88,12 @@ def _fix_engine_todo():
 
 def test_todo_tools_registered_and_readonly():
     see = TM.get_tool("see_todos")
-    detail = TM.get_tool("see_todo")
-    assert see is not None and detail is not None
+    assert see is not None
 
-    for tool in (see, detail):
-        params = tool.parameters_schema
-        assert "actor" not in params["properties"]
-        assert "dm" not in params["properties"]
-        assert tool.description
-
-    detail_params = detail.parameters_schema
-    assert "todo_id" in detail_params["properties"]
-    assert "todo_id" in detail_params["required"]
+    params = see.parameters_schema
+    assert "actor" not in params["properties"]
+    assert "dm" not in params["properties"]
+    assert see.description
 
     # there must be no way for an actor to complete a task themselves
     for banned in (
@@ -451,22 +444,13 @@ def test_todo_lifecycle_and_dm_completion():
     assert dm.get_todo("fix-heat-engine").status == TodoStatus.DONE
 
 
-def test_see_todos_and_see_todo_text():
-    dm, maya, elias = make_world()
+def test_see_todos_text():
+    dm, maya, _elias = make_world()
     dm.item_state("item_heat_engine").functional = False
     dm.assign_todo(_fix_engine_todo())
 
     listing = see_todos(maya, dm)
     assert "[open] fix-heat-engine: Fix the heat engine (required)" in listing
-
-    detail = see_todo("fix-heat-engine", maya, dm)
-    assert "Fix the heat engine" in detail
-    assert "Make the heat engine functional again." in detail
-    assert "Status: open" in detail
-
-    # an actor cannot read another actor's task, and unknown ids are reported
-    assert "not one of your tasks" in see_todo("fix-heat-engine", elias, dm)
-    assert "no task with the id 'nope'" in see_todo("nope", maya, dm)
 
 
 def test_describe_unmet_condition():
