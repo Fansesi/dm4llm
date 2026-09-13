@@ -30,7 +30,13 @@ from llmconverser.objectives import (
     describe_unmet,
     evaluate,
 )
-from llmconverser.structures import Action, ActionInfo
+from llmconverser.primitives import (
+    ITEM_STATE_FIELDS,
+    SKILL_FIELDS,
+    ItemState,
+    Skills,
+)
+from llmconverser.structures import Action, ActionInfo, Map
 from llmconverser.tools import (
     TM,
     interact_with,
@@ -547,6 +553,63 @@ def test_describe_unmet_condition():
     assert describe_unmet(Condition(custom=lambda dungeon: False), dm) == [
         "a special requirement is not met"
     ]
+
+
+def test_check_models_subclass_primitives():
+    # the checks are the primitives: field definitions live in one place
+    assert issubclass(ItemStateCheck, ItemState)
+    assert issubclass(SkillsAtLeastCheck, Skills)
+    assert set(ItemStateCheck.model_fields) == {
+        *ITEM_STATE_FIELDS,
+        "item_id",
+    }
+    assert set(SkillsAtLeastCheck.model_fields) == {*SKILL_FIELDS, "actor"}
+
+    # unset fields stay None ("don't care"); only provided ones constrain
+    state_check = ItemStateCheck(item_id="item_heat_engine", functional=True)
+    assert state_check.functional is True
+    assert all(
+        getattr(state_check, name) is None
+        for name in ITEM_STATE_FIELDS
+        if name != "functional"
+    )
+
+    skill_check = SkillsAtLeastCheck(actor="maya", dexterity=12)
+    assert skill_check.dexterity == 12
+    assert all(
+        getattr(skill_check, name) is None
+        for name in SKILL_FIELDS
+        if name != "dexterity"
+    )
+
+    # extra fields are still rejected through the subclass config
+    for bad in (
+        lambda: SkillsAtLeastCheck(actor="maya", luck=5),
+        lambda: ItemStateCheck(item_id="item_heat_engine", speed=True),
+    ):
+        try:
+            bad()
+            raise AssertionError("extra field should raise")
+        except ValidationError:
+            pass
+
+
+def test_condition_and_map_json_round_trip():
+    # map.json embeds Conditions; a plain model_dump()/re-validate must keep
+    # "unset field = don't care" so constraints never silently widen.
+    dm, _maya, _elias = make_world()
+    condition = Condition(
+        item_state=ItemStateCheck(item_id="item_heat_engine", functional=True),
+        skills_at_least=SkillsAtLeastCheck(actor="maya", dexterity=12),
+    )
+    clone = Condition.model_validate_json(condition.model_dump_json())
+    assert clone.item_state.functional is True
+    assert clone.item_state.powered_on is None
+    assert clone.skills_at_least.dexterity == 12
+    assert clone.skills_at_least.strength is None
+
+    reloaded = Map.model_validate(dm.map.model_dump())
+    assert reloaded.rooms.keys() == dm.map.rooms.keys()
 
 
 if __name__ == "__main__":

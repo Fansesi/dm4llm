@@ -13,15 +13,6 @@ from pydantic import (
 from llmconverser.objectives import Condition, evaluate
 
 
-class Skills(BaseModel):
-    strength: int = 10
-    dexterity: int = 10
-    constitution: int = 10
-    intelligence: int = 10
-    wisdom: int = 10
-    charisma: int = 10
-
-
 class Action(IntFlag):
     # NOTE(burak): json serialized version requires integer values.
     # E.g. TURN_ON = 1, TURN_OFF = 2, USE = 4, FIX = 8...
@@ -76,6 +67,7 @@ class ActionInfo(BaseModel):
             except KeyError as exc:
                 raise ValueError(f"unknown action '{value}'") from exc
         return value
+
 
 class Item(BaseModel):
     """Item with id, short desc, weight and allowed actions."""
@@ -138,21 +130,6 @@ class Inventory(BaseModel):
         if isinstance(item, Item):
             item = item.id
         return self.items.get(item)
-
-
-class ItemState(BaseModel):
-    """Mutable, persistent state of a single item in the world.
-
-    Kept separately from Item (keyed by item id on the DungeonMaster) because
-    Item objects are copied around as they change hands between rooms and
-    inventories, so storing mutable state on the Item itself would be fragile.
-    """
-
-    powered_on: bool = False
-    open: bool = False
-    locked: bool = False
-    functional: bool = True
-    used: bool = False
 
 
 class Room(BaseModel):

@@ -1,7 +1,7 @@
 """DM-evaluated rules (Condition) and the actor tasks (Todo) built from them.
 
-This module is a dependency-free leaf: it imports nothing from the rest of the
-project, so both ``structures`` and ``dm`` can use it freely.
+This module depends only on ``primitives`` (plus pydantic), so both
+``structures`` and ``dm`` can use it freely.
 
 Condition
     A recursive pydantic model whose fields all default to None. Evaluation is
@@ -37,6 +37,11 @@ Registered checks:
   affinity_at_least  a named actor's affinity is at least a given value
   skills_at_least    a named actor's skills are at least the given values
 
+``ItemStateCheck`` subclasses ``ItemState`` and ``SkillsAtLeastCheck`` subclasses
+``Skills`` (both defined in ``primitives``). The constrained fields are inherited
+from those models and relaxed to ``Optional[...] = None``, so an unset field means
+"don't care" and only the fields actually provided are checked.
+
 ``describe_condition`` renders a Condition as prose; ``describe_unmet`` returns
 only the requirements that currently fail, so callers can narrate to an actor
 why an action was refused.
@@ -46,37 +51,37 @@ from collections.abc import Callable
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
 
-#: Skill fields that a SkillsAtLeastCheck may constrain.
-SKILL_FIELDS = (
-    "strength",
-    "dexterity",
-    "constitution",
-    "intelligence",
-    "wisdom",
-    "charisma",
+from llmconverser.primitives import (
+    ITEM_STATE_FIELDS,
+    SKILL_FIELDS,
+    ItemState,
+    Skills,
+)
+
+#: ItemState with every state field relaxed to Optional; None = "don't care".
+_ItemStateCheckFields = create_model(
+    "_ItemStateCheckFields",
+    __base__=ItemState,
+    **{name: (bool | None, None) for name in ITEM_STATE_FIELDS},
 )
 
 
-class ItemStateCheck(BaseModel):
-    """Require an item's persistent state to match the fields that are set."""
+class ItemStateCheck(_ItemStateCheckFields):
+    """Require an item's persistent state to match the fields that are set.
+
+    Subclasses ``ItemState``: the constrained fields are inherited from it and
+    relaxed to Optional, so an unset field means "don't care".
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     item_id: str
-    powered_on: bool | None = None
-    open: bool | None = None
-    locked: bool | None = None
-    functional: bool | None = None
-    used: bool | None = None
 
     @model_validator(mode="after")
     def _require_expected_field(self):
-        if all(
-            getattr(self, name) is None
-            for name in ("powered_on", "open", "locked", "functional", "used")
-        ):
+        if all(getattr(self, name) is None for name in ITEM_STATE_FIELDS):
             raise ValueError(
                 "An item_state check needs at least one expected field "
                 "(powered_on, open, locked, functional or used)."
@@ -128,18 +133,24 @@ class AffinityAtLeastCheck(BaseModel):
     minimum: int
 
 
-class SkillsAtLeastCheck(BaseModel):
-    """Require a named actor's skills to be at least the set thresholds."""
+#: Skills with every skill field relaxed to Optional; None = "don't care".
+_SkillsAtLeastCheckFields = create_model(
+    "_SkillsAtLeastCheckFields",
+    __base__=Skills,
+    **{name: (int | None, None) for name in SKILL_FIELDS},
+)
+
+
+class SkillsAtLeastCheck(_SkillsAtLeastCheckFields):
+    """Require a named actor's skills to be at least the set thresholds.
+
+    Subclasses ``Skills``: the skill fields are inherited from it and relaxed to
+    Optional, so an unset field means "don't care".
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     actor: str
-    strength: int | None = None
-    dexterity: int | None = None
-    constitution: int | None = None
-    intelligence: int | None = None
-    wisdom: int | None = None
-    charisma: int | None = None
 
     @model_validator(mode="after")
     def _require_skill(self):
@@ -197,7 +208,7 @@ def _resolve(dm, actor: str):
 def _check_item_state(params: ItemStateCheck, dm) -> bool:
     """Check that an item is in the desired persistent state."""
     state = dm.item_state(params.item_id)
-    for name in ("powered_on", "open", "locked", "functional", "used"):
+    for name in ITEM_STATE_FIELDS:
         expected = getattr(params, name)
         if expected is not None and getattr(state, name) != expected:
             return False
@@ -305,7 +316,7 @@ def _describe_item_state(params: ItemStateCheck, dm) -> tuple[str, str | None]:
     }
     wanted: list[str] = []
     current: list[str] = []
-    for name in ("powered_on", "open", "locked", "functional", "used"):
+    for name in ITEM_STATE_FIELDS:
         expected = getattr(params, name)
         if expected is None:
             continue
