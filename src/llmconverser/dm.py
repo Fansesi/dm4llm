@@ -534,7 +534,3 @@ class DungeonMaster:
 
     def explain_event() -> str:
         raise NotImplementedError
-
-
-def initialize_dungeon_master():
-    return DungeonMaster(map=initialize_map())
