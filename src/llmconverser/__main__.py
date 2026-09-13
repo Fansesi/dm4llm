@@ -1,7 +1,11 @@
 from loguru import logger
 
 from llmconverser.actor import create_actors
-from llmconverser.bridge import initialize_app, update_app
+from llmconverser.bridge import (
+    create_actor_state_shm,
+    initialize_app,
+    update_app,
+)
 from llmconverser.dm import DungeonMaster
 from llmconverser.models.objectives import (
     CarriesCheck,  # noqa
@@ -120,6 +124,8 @@ def main():
 
     # Renderer initialization
     initialize_app(map_)
+    maya_state_shm = create_actor_state_shm(maya)
+    elias_state_shm = create_actor_state_shm(elias)
 
     # Main gameplay loop
     # NOTE(burak): this is not extensible on purpose. Write abstractions later.
@@ -142,7 +148,8 @@ def main():
                 )
                 break
 
-            update_app()
+            update_app(shm=maya_state_shm, dm=dm, actor=maya)
+            update_app(shm=elias_state_shm, dm=dm, actor=elias)
 
         except KeyboardInterrupt:
             logger.game("Game ends.")
