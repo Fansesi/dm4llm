@@ -36,7 +36,7 @@ from llmconverser.primitives import (
     ItemState,
     Skills,
 )
-from llmconverser.structures import Action, ActionInfo, Map
+from llmconverser.world import Action, ActionInfo, Map
 from llmconverser.tools import (
     TM,
     interact_with,

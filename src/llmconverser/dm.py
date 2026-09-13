@@ -3,7 +3,7 @@ from loguru import logger
 from llmconverser.actor import Actor
 from llmconverser.objectives import Todo, TodoStatus, evaluate
 from llmconverser.primitives import ItemState
-from llmconverser.structures import Map, Room, initialize_map
+from llmconverser.world import Map, Room, initialize_map
 
 
 def _format_action(tool_name: str, arguments: dict) -> str:

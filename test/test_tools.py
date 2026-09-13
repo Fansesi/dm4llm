@@ -15,7 +15,7 @@ sys.path.insert(
 from llmconverser.actor import Actor
 from llmconverser.dm import initialize_dungeon_master
 from llmconverser.objectives import Condition, ItemStateCheck
-from llmconverser.structures import Action, ActionInfo
+from llmconverser.world import Action, ActionInfo
 from llmconverser.tools import (
     TM,
     examine_surroundings,

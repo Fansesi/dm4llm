@@ -11,7 +11,7 @@ from loguru import logger
 from llmconverser.actor import Actor
 from llmconverser.dm import DungeonMaster
 from llmconverser.objectives import describe_unmet
-from llmconverser.structures import Action
+from llmconverser.world import Action
 
 # Map Python primitive types to JSON Schema types
 TYPE_MAP: dict[type, str] = {

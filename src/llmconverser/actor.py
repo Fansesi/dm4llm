@@ -4,7 +4,7 @@ from loguru import logger
 from openai import OpenAI
 
 from llmconverser.primitives import Skills
-from llmconverser.structures import Inventory
+from llmconverser.world import Inventory
 
 
 class LLMClient:
