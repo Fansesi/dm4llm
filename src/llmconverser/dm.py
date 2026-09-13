@@ -3,9 +3,9 @@ import random
 from loguru import logger
 
 from llmconverser.actor import Actor
-from llmconverser.objectives import Todo, TodoStatus, evaluate
-from llmconverser.primitives import ItemState
-from llmconverser.world import Item, Map, Room, initialize_map
+from llmconverser.models.objectives import Todo, TodoStatus, evaluate
+from llmconverser.models.primitives import ItemState
+from llmconverser.models.world import Item, Map, Room, initialize_map
 
 
 def _format_action(tool_name: str, arguments: dict) -> str:

@@ -2,7 +2,7 @@ from loguru import logger
 
 from llmconverser.actor import create_actors
 from llmconverser.dm import initialize_dungeon_master
-from llmconverser.objectives import (
+from llmconverser.models.objectives import (
     CarriesCheck,  # noqa
     Condition,
     ItemStateCheck,

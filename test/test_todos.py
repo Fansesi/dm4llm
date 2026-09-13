@@ -16,7 +16,7 @@ from pydantic import ValidationError
 
 from llmconverser.actor import Actor
 from llmconverser.dm import initialize_dungeon_master
-from llmconverser.objectives import (
+from llmconverser.models.objectives import (
     ActorAtCheck,
     AffinityAtLeastCheck,
     CarriesCheck,
@@ -30,7 +30,7 @@ from llmconverser.objectives import (
     describe_unmet,
     evaluate,
 )
-from llmconverser.primitives import (
+from llmconverser.models.primitives import (
     ITEM_STATE_FIELDS,
     SKILL_FIELDS,
     ItemState,
@@ -43,7 +43,7 @@ from llmconverser.tools import (
     move_to,
     see_todos,
 )
-from llmconverser.world import Action, ActionInfo, Map
+from llmconverser.models.world import Action, ActionInfo, Map
 
 
 def allow_all_items(dm):

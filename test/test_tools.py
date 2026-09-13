@@ -15,8 +15,8 @@ sys.path.insert(
 
 from llmconverser.actor import Actor
 from llmconverser.dm import initialize_dungeon_master
-from llmconverser.objectives import Condition, ItemStateCheck
-from llmconverser.primitives import Skills
+from llmconverser.models.objectives import Condition, ItemStateCheck
+from llmconverser.models.primitives import Skills
 from llmconverser.tools import (
     TM,
     examine_surroundings,
@@ -35,7 +35,7 @@ from llmconverser.tools import (
     steal,
     wait,
 )
-from llmconverser.world import Action, ActionInfo
+from llmconverser.models.world import Action, ActionInfo
 
 
 def allow_all_items(dm):

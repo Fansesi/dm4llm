@@ -10,7 +10,7 @@ from pydantic import (
     field_validator,
 )
 
-from llmconverser.objectives import Condition, evaluate
+from llmconverser.models.objectives import Condition, evaluate
 
 
 class Action(IntFlag):

@@ -3,8 +3,8 @@ import json
 from loguru import logger
 from openai import OpenAI
 
-from llmconverser.primitives import Skills
-from llmconverser.world import Inventory
+from llmconverser.models.primitives import Skills
+from llmconverser.models.world import Inventory
 
 
 class LLMClient:
