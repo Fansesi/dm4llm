@@ -653,24 +653,3 @@ def see_todos(actor: Actor, dm: DungeonMaster) -> str:
     yourself - you only act on them.
     """
     return dm.describe_todos(actor)
-
-
-@TM.register(observable=False)
-def see_todo(todo_id: str, actor: Actor, dm: DungeonMaster) -> str:
-    """Show full details of one of the tasks assigned to you.
-
-    Returns the task's title, any extra details, whether it is required or
-    optional, and its current status.
-
-    Args:
-        todo_id: Unique id of the task to inspect, e.g. "fix-heat-engine".
-    """
-    todo = dm.get_todo(todo_id)
-    if todo is None:
-        return f"There is no task with the id '{todo_id}'."
-    if todo.assigned_to.lower() != actor.name.lower():
-        return (
-            f"'{todo_id}' is not one of your tasks, so you cannot see its "
-            "details."
-        )
-    return dm.describe_todo(todo)
