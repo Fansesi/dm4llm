@@ -7,6 +7,7 @@ from llmconverser.world import initialize_map
 
 SHM_NAME = "test_game_state"
 SHM_SIZE = 4096
+# see https://docs.python.org/3/library/struct.html#format-characters
 DYNAMIC_OFFSET = 12 + 64 * (32 + 8)
 
 

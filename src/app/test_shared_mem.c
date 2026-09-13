@@ -1,3 +1,15 @@
+/**
+ * @file test_shared_mem.c
+ * @author Fansesi
+ * @brief Standalone test for shared memory read and write.
+ * @date 2026-09-13
+ * 
+ * @copyright Copyright (c) 2026
+ * 
+ * To compile, just run `gcc src/app/test_shared_mem.c -o bin/test_shared_mem`.
+ * Then, `uv run python test/test_shared_mem.py` to see the memcpy's.
+ */
+
 #include <stdio.h>
 #include <stdint.h>
 #include <fcntl.h>
