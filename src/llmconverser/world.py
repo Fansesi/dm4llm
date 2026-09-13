@@ -36,6 +36,10 @@ class Action(IntFlag):
     CLOSE = auto()
     UNLOCK = auto()
 
+    # Concealment / Performance
+    HIDE = auto()
+    PLAY = auto()
+
 
 class Event(BaseModel):
     desc: str

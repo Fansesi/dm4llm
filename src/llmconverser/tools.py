@@ -1,5 +1,6 @@
 import inspect
 import json
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -133,13 +134,18 @@ class ToolManager:
             logger.debug(f"Processing tool_call: {tool_call.id}")
             name = tool_call.function.name
             arguments = json.loads(tool_call.function.arguments)
+            tool = self.get_tool(name)
+
+            # Any visible action brings a hidden actor back into the open.
+            if tool is not None and tool.observable and name != "hide":
+                dm.emerge(actor)
+
             tool_output = self.execute_func(
                 name, arguments | {"actor": actor, "dm": dm}
             )
 
             # Record the action (never its result) so co-located actors can
             # witness it. Private tools such as inner thoughts stay hidden.
-            tool = self.get_tool(name)
             if tool is not None and tool.observable:
                 dm.record_action(actor, name, arguments)
 
@@ -360,6 +366,15 @@ def _action_blocked(item, action: Action, matching, dm) -> str:
     return f"You cannot {action.name} the {name} yet.\n{detail}"
 
 
+def _reveal_hidden(dm, item, base: str) -> str:
+    """Append anyone found hiding in a container to a success message."""
+    found = dm.reveal_occupants(item.id)
+    if not found:
+        return base
+    names = ", ".join(actor.name for actor in found)
+    return f"{base}\nYou find {names} hiding inside!"
+
+
 def _perform_action(
     item, action: Action, actor, dm, source
 ) -> tuple[bool, str]:
@@ -427,7 +442,7 @@ def _perform_action(
                 f"The {name} is locked. Unlock it before you can open it."
             )
         state.open = True
-        return True, f"You open the {name}."
+        return True, _reveal_hidden(dm, item, f"You open the {name}.")
 
     if action == Action.CLOSE:
         if not state.open:
@@ -439,7 +454,7 @@ def _perform_action(
         if not state.locked:
             return False, f"The {name} is not locked."
         state.locked = False
-        return True, f"You unlock the {name}."
+        return True, _reveal_hidden(dm, item, f"You unlock the {name}.")
 
     if action == Action.USE:
         if state.used:
@@ -510,6 +525,13 @@ def interact_with(
         return (
             f"'{action_type}' is not a supported action here. "
             f"Choose one of: {choices}."
+        )
+
+    if action in (Action.HIDE, Action.PLAY):
+        tool = "hide" if action == Action.HIDE else "play_instrument"
+        return (
+            f"To {action.name.lower()} something, use the `{tool}` tool "
+            "instead."
         )
 
     matching = item.matching_actions(action)
@@ -653,3 +675,235 @@ def see_todos(actor: Actor, dm: DungeonMaster) -> str:
     yourself - you only act on them.
     """
     return dm.describe_todos(actor)
+
+
+## Social, stealth and performance tools
+@TM.register()
+def shout(dialogue: str, actor: Actor, dm: DungeonMaster) -> str:
+    """Shout something loud enough to carry into neighbouring rooms.
+
+    Everyone in your room hears you clearly. Crew members in directly
+    connected rooms may hear you too, but how much they make out depends on
+    how sharp their senses are: keen listeners catch your name and where you
+    are, others only your voice, and the least perceptive just that someone
+    shouted nearby. This is louder and broader than `speak`.
+
+    Args:
+        dialogue: The exact words you shout.
+    """
+    return dm.shout(actor, dialogue)
+
+
+@TM.register(observable=False)
+def peek(room_id: str, actor: Actor, dm: DungeonMaster) -> str:
+    """Secretly watch an adjoining room without being noticed.
+
+    You can only peek into a room directly connected to the one you are in.
+    You see who is there and what each of them last did, but nobody sees you
+    doing it.
+
+    Args:
+        room_id: Unique id of the adjoining room to watch, e.g.
+            "room_central_hub".
+    """
+    return dm.peek(actor, room_id)
+
+
+@TM.register()
+def hide(item_id: str, actor: Actor, dm: DungeonMaster) -> str:
+    """Hide inside or under a piece of furniture to avoid being seen.
+
+    Only items that are made for hiding - lockers, bunks, bins and the like -
+    can conceal you. While hidden you do not appear in the room to others, but
+    you are free to act; doing anything else visible gives you away. Someone
+    who opens or unlocks the place you are hiding in will find you.
+
+    Args:
+        item_id: Unique id of the hiding place in your current room, e.g.
+            "item_personal_footlocker".
+    """
+    item, source = _find_item(item_id, actor, dm)
+    if item is None:
+        return (
+            f"You cannot find '{item_id}' here or on yourself. You can only "
+            "hide in something in your current room."
+        )
+    if source != "room":
+        return f"You cannot hide inside the {item.name}; it is in your hands."
+
+    matching = item.matching_actions(Action.HIDE)
+    if not matching:
+        return _action_unavailable(item, Action.HIDE)
+
+    allowed = item.satisfied_actions(Action.HIDE, dm)
+    if not allowed:
+        return _action_blocked(item, Action.HIDE, matching, dm)
+
+    return dm.hide(actor, item)
+
+
+@TM.register(observable=False)
+def pickpocket(character_id: str, actor: Actor, dm: DungeonMaster) -> str:
+    """Try to read another crew member's pockets to see what they carry.
+
+    The other crew member must be in the same room. Success depends on your
+    dexterity and a little luck. If you succeed you learn what they are
+    carrying; use `steal` to actually take something. A failed attempt simply
+    tells you nothing.
+
+    Args:
+        character_id: Name of the crew member to size up, e.g. "maya" or
+            "elias".
+    """
+    target = dm.resolve_actor(character_id)
+    if target is None:
+        known = ", ".join(sorted(dm.actor_names()))
+        return (
+            f"There is no crew member named '{character_id}'. "
+            f"Known crew members: {known}."
+        )
+    if target is actor:
+        return "You cannot pick your own pockets."
+    if target.location != actor.location:
+        return f"{target.name} is not in the same room as you right now."
+    if dm.is_hidden(target):
+        return f"You cannot reach {target.name}'s pockets from here."
+
+    succeeded, detail = dm.attr_check(actor, "dexterity", 12)
+    if not succeeded:
+        return (
+            f"Your hand hovers near {target.name} but you cannot get a "
+            f"clean read on their pockets. ({detail})"
+        )
+
+    items = list(target.inventory.items.values())
+    if not items:
+        return (
+            f"You read {target.name}'s pockets and find nothing worth "
+            f"taking. ({detail})"
+        )
+    lines = [f"You quietly read {target.name}'s pockets and find: ({detail})"]
+    lines += [f"- {it.id}: {it.desc}" for it in items]
+    return "\n".join(lines)
+
+
+@TM.register(observable=False)
+def steal(
+    item_id: str, character_id: str, actor: Actor, dm: DungeonMaster
+) -> str:
+    """Take an item from another crew member's pockets unseen.
+
+    First use `pickpocket` to see what they carry. Heavier items are harder to
+    lift: the attempt is a dexterity check whose difficulty grows with the
+    item's weight, plus a little luck. If it fails, the owner notices.
+
+    Args:
+        item_id: Unique id of the item to steal, e.g. "item_wrench".
+        character_id: Name of the crew member to steal from, e.g. "maya" or
+            "elias".
+    """
+    target = dm.resolve_actor(character_id)
+    if target is None:
+        known = ", ".join(sorted(dm.actor_names()))
+        return (
+            f"There is no crew member named '{character_id}'. "
+            f"Known crew members: {known}."
+        )
+    if target is actor:
+        return "You cannot steal from yourself."
+    if target.location != actor.location:
+        return f"{target.name} is not in the same room as you right now."
+    if dm.is_hidden(target):
+        return f"You cannot reach {target.name}'s pockets from here."
+
+    item = target.inventory.get(item_id)
+    if item is None:
+        return (
+            f"{target.name} is not carrying '{item_id}'. Use `pickpocket` "
+            "to see what they have."
+        )
+
+    dc = 10 + max(1, math.ceil(item.weight))
+    succeeded, detail = dm.attr_check(actor, "dexterity", dc)
+    if not succeeded:
+        dm.notice(
+            target,
+            f"You feel {actor.name}'s hand slip away from your pocket.",
+        )
+        return (
+            f"Your fingers close on the {item.name} but it slips - "
+            f"{target.name} notices. ({detail})"
+        )
+
+    target.inventory.remove(item)
+    actor.inventory.add(item)
+    return (
+        f"You deftly lift the {item.name} from {target.name}'s pocket. "
+        f"({detail})"
+    )
+
+
+@TM.register()
+def play_instrument(item_id: str, actor: Actor, dm: DungeonMaster) -> str:
+    """Play a musical instrument that is near you.
+
+    Only items that are meant to be played can be used. How well it goes is a
+    dexterity check decided by the narrator plus a little luck; a good
+    performance may reveal something about the instrument.
+
+    Args:
+        item_id: Unique id of the instrument, e.g. "item_acoustic_guitar".
+    """
+    item, _ = _find_item(item_id, actor, dm)
+    if item is None:
+        return f"You cannot find '{item_id}' here or on yourself."
+
+    matching = item.matching_actions(Action.PLAY)
+    if not matching:
+        return _action_unavailable(item, Action.PLAY)
+
+    allowed = item.satisfied_actions(Action.PLAY, dm)
+    if not allowed:
+        return _action_blocked(item, Action.PLAY, matching, dm)
+
+    succeeded, detail = dm.attr_check(actor, "dexterity", 10)
+    if not succeeded:
+        return (
+            f"You gamely play the {item.name}, but the notes come out "
+            f"sour. ({detail})"
+        )
+
+    result = (
+        f"You play the {item.name} skilfully and the melody rings out. "
+        f"({detail})"
+    )
+    extra = [info.additional for info in allowed if info.additional]
+    if extra:
+        result = "\n".join([result, *extra])
+    return result
+
+
+@TM.register()
+def sing(actor: Actor, dm: DungeonMaster) -> str:
+    """Sing out loud for anyone nearby to hear.
+
+    Whether the song lands is a charisma check decided by the narrator plus a
+    little luck.
+    """
+    succeeded, detail = dm.attr_check(actor, "charisma", 10)
+    if not succeeded:
+        return f"You sing, but your voice cracks on the high notes. ({detail})"
+    return (
+        f"You sing a clear, steady song that carries around the room. "
+        f"({detail})"
+    )
+
+
+@TM.register()
+def wait(actor: Actor, dm: DungeonMaster) -> str:
+    """Hold still and wait, letting the moment pass without acting.
+
+    Use this to bide your time, watch, or give someone else the chance to
+    make the first move.
+    """
+    return "You wait and watch, letting the moment pass."

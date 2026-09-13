@@ -1,9 +1,11 @@
+import random
+
 from loguru import logger
 
 from llmconverser.actor import Actor
 from llmconverser.objectives import Todo, TodoStatus, evaluate
 from llmconverser.primitives import ItemState
-from llmconverser.world import Map, Room, initialize_map
+from llmconverser.world import Item, Map, Room, initialize_map
 
 
 def _format_action(tool_name: str, arguments: dict) -> str:
@@ -29,6 +31,12 @@ class DungeonMaster:
         self._pending_feedback: dict[str, list[str]] = {}
         # Most recent observable action per actor: name -> (tool, arguments).
         self.last_actions: dict[str, tuple[str, dict]] = {}
+        # Actors currently hiding: name -> id of the item concealing them.
+        self.hidden: dict[str, str] = {}
+        # Queued perception messages (heard shouts, noticed thefts).
+        self.notices: dict[str, list[str]] = {}
+        # Injectable RNG so tests can make skill rolls deterministic.
+        self.rng = random.Random()
 
     def compose_for_structured_answer(self, actor: Actor) -> str:
         """Compose a query based on the location, its surroundings etc. for
@@ -61,6 +69,11 @@ class DungeonMaster:
             self._inventory_summary(actor),
         ]
 
+        notices = self.consume_notices(actor.name)
+        if notices:
+            parts.append("You also notice:")
+            parts += [f"- {message}" for message in notices]
+
         feedback = self.consume_feedback(actor.name)
         if feedback:
             parts.append("Latest update:")
@@ -92,11 +105,19 @@ class DungeonMaster:
         return self.actors.get((character_id or "").lower())
 
     def actors_in(self, room_id: str) -> list[Actor]:
-        """Actors currently standing in the given room."""
+        """Actors currently standing in the given room.
+
+        Hidden actors are deliberately left out so nobody can see them.
+        """
         coord = self.map.coord_of(room_id)
         if coord is None:
             return []
-        return [a for a in self.actors.values() if a.location == coord]
+        return [
+            actor
+            for actor in self.actors.values()
+            if actor.location == coord
+            and (actor.name or "").lower() not in self.hidden
+        ]
 
     def actor_names(self) -> list[str]:
         """Names of all crew members currently in the world."""
@@ -263,6 +284,143 @@ class DungeonMaster:
         name = actor.name if isinstance(actor, Actor) else actor
         return self.last_actions.get((name or "").lower())
 
+    # --- Concealment (hiding) ---
+
+    def is_hidden(self, actor: Actor) -> bool:
+        """Whether the actor is currently hidden."""
+        return (actor.name or "").lower() in self.hidden
+
+    def hidden_item(self, actor: Actor) -> str | None:
+        """Id of the item concealing the actor, if any."""
+        return self.hidden.get((actor.name or "").lower())
+
+    def emerge(self, actor: Actor) -> None:
+        """Bring a hidden actor back into the open, if they were hiding."""
+        self.hidden.pop((actor.name or "").lower(), None)
+
+    def hide(self, actor: Actor, item: Item) -> str:
+        """Conceal an actor inside or under a hidable item."""
+        self.hidden[(actor.name or "").lower()] = item.id
+        return f"You slip into the {item.name} and go still, hidden from sight."
+
+    def occupants_of(self, item_id: str) -> list[Actor]:
+        """Actors currently hidden inside or under an item."""
+        return [
+            actor
+            for key, hidden_in in self.hidden.items()
+            for actor in (self.actors.get(key),)
+            if hidden_in == item_id and actor is not None
+        ]
+
+    def reveal_occupants(self, item_id: str) -> list[Actor]:
+        """Uncover everyone hiding in an item and return them."""
+        found = self.occupants_of(item_id)
+        for actor in found:
+            self.emerge(actor)
+        return found
+
+    def _hidden_label(self, actor: Actor) -> str:
+        item_id = self.hidden_item(actor)
+        room = self.map.get_room(*actor.location)
+        if room is not None and item_id is not None:
+            for present in room.includes:
+                if present.id == item_id:
+                    return present.name
+        return item_id or "surroundings"
+
+    # --- Voice, perception and skill rolls ---
+
+    def notice(self, actor, message: str) -> None:
+        """Queue a perception message for an actor (Actor or name)."""
+        name = actor.name if isinstance(actor, Actor) else actor
+        self.notices.setdefault((name or "").lower(), []).append(message)
+
+    def consume_notices(self, actor_name: str) -> list[str]:
+        """Return and clear queued perception messages for an actor."""
+        return self.notices.pop((actor_name or "").lower(), [])
+
+    def attr_check(self, actor: Actor, skill: str, dc: int) -> tuple[bool, str]:
+        """Roll a skill plus a d20 against a difficulty class.
+
+        Returns (succeeded, readable detail). The RNG is injectable through
+        ``self.rng`` so tests can make the outcome deterministic.
+        """
+        value = getattr(actor.skills, skill)
+        roll = self.rng.randint(1, 20)
+        total = value + roll
+        return (
+            total >= dc,
+            f"{skill} {value} + d20 {roll} = {total} vs DC {dc}",
+        )
+
+    def shout(self, actor: Actor, dialogue: str) -> str:
+        """Shout a line heard in the current and neighbouring rooms."""
+        room = self.map.get_room(*actor.location)
+        if room is None:
+            return "You shout, but you are lost and only silence answers."
+        self.transcript.append(
+            {"speaker": actor.name, "dialogue": dialogue, "mode": "shout"}
+        )
+        for listener in self._shout_listeners(actor):
+            self.notice(
+                listener, self._shout_line(actor, room, dialogue, listener)
+            )
+        return f'You shout: "{dialogue}"'
+
+    def _shout_listeners(self, actor: Actor) -> list[Actor]:
+        coords = {actor.location}
+        coords.update(self.map.neighbors(*actor.location))
+        return [
+            other
+            for other in self.actors.values()
+            if other is not actor and other.location in coords
+        ]
+
+    def _shout_line(
+        self, speaker: Actor, room: Room, dialogue: str, listener: Actor
+    ) -> str:
+        wisdom = listener.skills.wisdom
+        if wisdom >= 15:
+            return f'{speaker.name} shouts from the {room.name}: "{dialogue}"'
+        if wisdom >= 12:
+            return f'{speaker.name} shouts: "{dialogue}"'
+        return f'Someone shouts from a nearby room: "{dialogue}"'
+
+    def peek(self, actor: Actor, room_id: str) -> str:
+        """Secretly watch an adjacent room without being seen."""
+        coord = self.map.coord_of(room_id)
+        if coord is None:
+            return (
+                f"There is no room with the id '{room_id}'.\n"
+                + self._reachable_hint(actor)
+            )
+        current_x, current_y = actor.location
+        if abs(coord[0] - current_x) + abs(coord[1] - current_y) != 1:
+            return (
+                "You can only peek into a room directly connected to where "
+                "you are.\n" + self._reachable_hint(actor)
+            )
+
+        room = self.map.get_room(*coord)
+        lines = [f"You quietly peek into the {room.name} ({room.id})."]
+        others = self.actors_in(room.id)
+        if not others:
+            lines.append("No one is there.")
+            return "\n".join(lines)
+
+        lines.append("You see:")
+        for other in others:
+            action = self.last_action_of(other)
+            if action is None:
+                lines.append(f"- {other.name}")
+                continue
+            tool_name, arguments = action
+            lines.append(
+                f"- {other.name} (last action: "
+                f"{_format_action(tool_name, arguments)})"
+            )
+        return "\n".join(lines)
+
     def describe_surroundings(self, actor: Actor):
         room = self.map.get_room(*actor.location)
         lines = []
@@ -281,6 +439,10 @@ class DungeonMaster:
             return "You are lost and cannot determine your location."
 
         lines = [f"You are in the {room.name} ({room.id})."]
+        if self.is_hidden(actor):
+            lines.append(
+                f"You are hidden inside the {self._hidden_label(actor)}."
+            )
 
         others = [a for a in self.actors_in(room.id) if a is not actor]
         if others:

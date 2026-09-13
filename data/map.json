@@ -211,6 +211,10 @@
                         {
                             "action": "CLOSE",
                             "additional": "You drop the steel lid shut and snap the twin hasps down."
+                        },
+                        {
+                            "action": "HIDE",
+                            "additional": "You wedge yourself into the toolbox's shadow and ease the lid down to a crack."
                         }
                     ]
                 }
@@ -409,6 +413,10 @@
                         {
                             "action": "CLOSE",
                             "additional": "You push the component drawers back into the frame."
+                        },
+                        {
+                            "action": "HIDE",
+                            "additional": "You pull the lowest drawers out just enough to fold yourself into the frame."
                         }
                     ]
                 }
@@ -892,6 +900,10 @@
                         {
                             "action": "TURN_OFF",
                             "additional": "The cooling compressors cut out; temperature inside will slowly begin rising."
+                        },
+                        {
+                            "action": "HIDE",
+                            "additional": "You haul yourself over the rim and drop into the fogged interior, pulling the heavy lid down."
                         }
                     ]
                 },
@@ -996,6 +1008,10 @@
                         {
                             "action": "CLOSE",
                             "additional": "The weighted lid falls back into place, sealing the receptacle."
+                        },
+                        {
+                            "action": "HIDE",
+                            "additional": "You fold down into the bin, tugging the weighted lid closed over your head."
                         }
                     ]
                 },
@@ -1691,6 +1707,10 @@
                         {
                             "action": "USE",
                             "additional": "You sit on the edge of the mattress, resting your tired legs."
+                        },
+                        {
+                            "action": "HIDE",
+                            "additional": "You roll under the lower bunk, pressing yourself flat against the cold deck plating."
                         }
                     ]
                 },
@@ -1728,6 +1748,17 @@
                         {
                             "action": "UNLOCK",
                             "additional": "The padlock shackle pops free with a sharp snap."
+                        },
+                        {
+                            "action": "HIDE",
+                            "condition": {
+                                "item_state": {
+                                    "item_id": "item_personal_footlocker",
+                                    "locked": false
+                                }
+                            },
+                            "additional": "You fold yourself into the empty footlocker and pull the lid down over you.",
+                            "failure_message": "The footlocker is padlocked shut; you cannot climb inside."
                         }
                     ]
                 },
@@ -2108,6 +2139,10 @@
                         {
                             "action": "USE",
                             "additional": "You strum an open chord; the warm tone resonates softly against the metal walls."
+                        },
+                        {
+                            "action": "PLAY",
+                            "additional": "The weathered strings sing under your fingers, the dry cold air carrying the notes down the corridor."
                         }
                     ]
                 },
