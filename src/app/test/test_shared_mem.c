@@ -6,7 +6,7 @@
  * 
  * @copyright Copyright (c) 2026
  * 
- * To compile, just run `gcc src/app/test_shared_mem.c -o bin/test_shared_mem`.
+ * To compile, just run `gcc src/app/test/test_shared_mem.c -o bin/test_shared_mem`.
  * Then, `uv run python test/test_shared_mem.py` to see the memcpy's.
  */
 
