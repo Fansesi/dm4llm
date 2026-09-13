@@ -18,10 +18,18 @@ int main(void) {
     SetTargetFPS(60);
 
     Room rooms[] = {
-        { 2, 2, 3, 2, (Color){ 195, 160, 130, 255 } },
-        { 5, 2, 2, 2, (Color){ 175, 145, 120, 255 } },
-        { 2, 4, 5, 3, (Color){ 205, 175, 145, 255 } },
-        { 7, 3, 4, 4, (Color){ 185, 155, 125, 255 } }
+        { 6, 4, 5, 6, "room_heat_engine" },
+        { 6, 10, 5, 7, "room_electrical_workshop" },
+        { 11, 4, 5, 6, "room_meteorology_lab" },
+        { 16, 4, 4, 6, "room_ice_core_archive" },
+        { 16, 10, 4, 7, "room_biology_lab" },
+        { 11, 10, 5, 7, "room_central_hub" },
+        { 11, 17, 5, 6, "room_radio_comms" },
+        { 6, 17, 5, 6, "room_infirmary" },
+        { 0, 4, 6, 6, "room_crew_bunks" },
+        { 0, 10, 6, 7, "room_mess_hall_galley" },
+        { 0, 17, 6, 6, "room_recreation_lounge" },
+        { 6, 0, 5, 4, "room_airlock_staging" },
     };
     int roomCount = sizeof(rooms) / sizeof(rooms[0]);
 
@@ -126,7 +134,7 @@ int main(void) {
                 int id = grid[y][x];
                 if (id > 0) {
                     Vector3 floorPos = { (x + 0.5f) * CELL_SIZE, -0.05f, (y + 0.5f) * CELL_SIZE };
-                    DrawCube(floorPos, CELL_SIZE, 0.1f, CELL_SIZE, rooms[id - 1].floorColor);
+                    DrawCube(floorPos, CELL_SIZE, 0.1f, CELL_SIZE, (Color) {1.0, 1.0, 1.0, 1.0});
                     DrawCubeWires(floorPos, CELL_SIZE, 0.1f, CELL_SIZE, (Color){ 0, 0, 0, 30 });
                 }
             }

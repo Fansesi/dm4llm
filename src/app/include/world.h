@@ -1,6 +1,7 @@
 #pragma once
 
 #include "raylib.h"
+#include <stdint.h>
 
 #define GRID_COLS 20
 #define GRID_ROWS 20
@@ -17,8 +18,15 @@ typedef enum {
 
 typedef struct {
     int x, y, w, h;
-    Color floorColor;
+    char id[32];
 } Room;
+
+typedef struct {
+    uint32_t sequence;
+    uint32_t shutdown;
+
+    Room rooms[16];
+} Map;
 
 typedef struct {
     BoundingBox box;

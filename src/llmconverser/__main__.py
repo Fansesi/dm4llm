@@ -124,6 +124,9 @@ def main():
 
     # Renderer initialization
     initialize_app(map_)
+
+    breakpoint()
+
     maya_state_shm = create_actor_state_shm(maya)
     elias_state_shm = create_actor_state_shm(elias)
 

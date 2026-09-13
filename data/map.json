@@ -219,7 +219,7 @@
                     ]
                 }
             ],
-            "grid": []
+            "grid": [2, 3]
         },
         "0,1": {
             "id": "room_electrical_workshop",
@@ -421,7 +421,7 @@
                     ]
                 }
             ],
-            "grid": []
+            "grid": [4, 4]
         },
         "1,0": {
             "id": "room_meteorology_lab",
@@ -619,7 +619,7 @@
                     ]
                 }
             ],
-            "grid": []
+            "grid": [5,2]
         },
         "2,0": {
             "id": "room_ice_core_archive",
@@ -807,7 +807,7 @@
                     ]
                 }
             ],
-            "grid": []
+            "grid": [2,2]
         },
         "2,1": {
             "id": "room_biology_lab",
@@ -1046,7 +1046,7 @@
                     ]
                 }
             ],
-            "grid": []
+            "grid": [4,3]
         },
         "1,1": {
             "id": "room_central_hub",
@@ -1216,7 +1216,7 @@
                     ]
                 }
             ],
-            "grid": []
+            "grid": [5,7]
         },
         "1,2": {
             "id": "room_radio_comms",
@@ -1410,7 +1410,7 @@
                     ]
                 }
             ],
-            "grid": []
+            "grid": [2,5]
         },
         "0,2": {
             "id": "room_infirmary",
@@ -1623,7 +1623,7 @@
                     ]
                 }
             ],
-            "grid": []
+            "grid": [5,6]
         },
         "-1,0": {
             "id": "room_crew_bunks",
@@ -1822,7 +1822,7 @@
                     ]
                 }
             ],
-            "grid": []
+            "grid": [6,6]
         },
         "-1,1": {
             "id": "room_mess_hall_galley",
@@ -2048,7 +2048,7 @@
                     ]
                 }
             ],
-            "grid": []
+            "grid": [6,4]
         },
         "-1,2": {
             "id": "room_recreation_lounge",
@@ -2232,7 +2232,7 @@
                     ]
                 }
             ],
-            "grid": []
+            "grid": [3,3]
         },
         "0,-1": {
             "id": "room_airlock_staging",
@@ -2419,7 +2419,7 @@
                     ]
                 }
             ],
-            "grid": []
+            "grid": [2,4]
         }
     }
 }
