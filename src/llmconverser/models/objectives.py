@@ -53,7 +53,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
 
-from llmconverser.primitives import (
+from llmconverser.models.primitives import (
     ITEM_STATE_FIELDS,
     SKILL_FIELDS,
     ItemState,

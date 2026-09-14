@@ -1,14 +1,20 @@
 from loguru import logger
 
 from llmconverser.actor import create_actors
-from llmconverser.dm import initialize_dungeon_master
-from llmconverser.objectives import (
+from llmconverser.bridge import (
+    create_actor_state_shm,
+    initialize_app,
+    update_app,
+)
+from llmconverser.dm import DungeonMaster
+from llmconverser.models.objectives import (
     CarriesCheck,  # noqa
     Condition,
     ItemStateCheck,
     SkillsAtLeastCheck,
     Todo,
 )
+from llmconverser.models.world import initialize_map
 from llmconverser.tools import TM
 
 
@@ -109,11 +115,20 @@ def main():
 
     # Initialization
     maya, elias = create_actors(TM)
-    dm = initialize_dungeon_master()
+    map_ = initialize_map()
+    dm = DungeonMaster(map_)
 
     dm.register_actor(maya)
     dm.register_actor(elias)
     setup_scenario(dm)
+
+    # Renderer initialization
+    initialize_app(map_)
+
+    breakpoint()
+
+    maya_state_shm = create_actor_state_shm(maya)
+    elias_state_shm = create_actor_state_shm(elias)
 
     # Main gameplay loop
     # NOTE(burak): this is not extensible on purpose. Write abstractions later.
@@ -135,6 +150,9 @@ def main():
                     f"({len(dm.completed_todos())} tasks done)."
                 )
                 break
+
+            update_app(shm=maya_state_shm, dm=dm, actor=maya)
+            update_app(shm=elias_state_shm, dm=dm, actor=elias)
 
         except KeyboardInterrupt:
             logger.game("Game ends.")
