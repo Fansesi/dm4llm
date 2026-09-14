@@ -28,7 +28,10 @@ _Static_assert(offsetof(ActorData, animation_id) == 56, "animation_id offset mus
 typedef struct {
     Vector3 position;
     Vector3 targetPosition;
+    /* Optional doorway the character walks through before the target cell. */
+    Vector3 viaPosition;
     bool hasTarget;
+    bool hasVia;
     float currentYaw;
     float targetYaw;
     float walkCycle;

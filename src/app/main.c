@@ -11,8 +11,9 @@
 #define CAMERA_PAN_SPEED 10.0f
 
 
-/* Ease a character toward its target cell. Coarse room moves are long jumps,
-   so we travel in a straight line rather than sliding along walls. */
+/* Ease a character toward its next waypoint: the doorway (when it changed
+   rooms) and then the target cell. Both straight segments stay inside a room,
+   so no wall collision is needed. */
 static void UpdateCharacter(ProceduralCharacter *character, float dt) {
     if (!character->hasTarget) {
         character->isMoving = false;
@@ -21,7 +22,9 @@ static void UpdateCharacter(ProceduralCharacter *character, float dt) {
         return;
     }
 
-    Vector3 diff = Vector3Subtract(character->targetPosition, character->position);
+    Vector3 goal = character->hasVia ? character->viaPosition
+                                     : character->targetPosition;
+    Vector3 diff = Vector3Subtract(goal, character->position);
     diff.y = 0.0f;
     float dist = Vector3Length(diff);
 
@@ -36,12 +39,66 @@ static void UpdateCharacter(ProceduralCharacter *character, float dt) {
         character->walkCycle += dt * (PLAYER_SPEED * 2.2f);
         if (character->walkCycle > 2.0f * PI) character->walkCycle -= 2.0f * PI;
     } else {
-        character->position = character->targetPosition;
-        character->isMoving = false;
-        character->hasTarget = false;
-        character->walkCycle = Lerp(character->walkCycle, 0.0f, 10.0f * dt);
+        character->position = goal;
+        if (character->hasVia) {
+            // Reached the doorway; the next frames head for the target cell.
+            character->hasVia = false;
+        } else {
+            character->isMoving = false;
+            character->hasTarget = false;
+            character->walkCycle = Lerp(character->walkCycle, 0.0f, 10.0f * dt);
+        }
     }
     character->currentYaw = Lerp(character->currentYaw, character->targetYaw, 14.0f * dt);
+}
+
+
+/* Room whose fine top-left corner matches the actor's reported room_loc. */
+static Room *FindRoomAt(Room *rooms, int roomCount, int x, int y) {
+    for (int i = 0; i < roomCount; i++) {
+        if (rooms[i].x == x && rooms[i].y == y) return &rooms[i];
+    }
+    return NULL;
+}
+
+
+/* Midpoint (world units) of the door cell joining two adjacent rooms. Returns
+   false when the rooms do not touch or no door lies on their shared edge. */
+static bool FindDoorBetween(Room *a, Room *b, Vector3 *out) {
+    /* Side by side: the boundary is a vertical grid line. */
+    if (a->x + a->w == b->x || b->x + b->w == a->x) {
+        int boundary = (a->x + a->w == b->x) ? b->x : a->x;
+        int rowLo = (a->y > b->y) ? a->y : b->y;
+        int rowHi = (a->y + a->h < b->y + b->h) ? a->y + a->h : b->y + b->h;
+        if (boundary >= 0 && boundary <= GRID_COLS) {
+            for (int row = rowLo; row < rowHi; row++) {
+                if (row < 0 || row >= GRID_ROWS) continue;
+                if (vEdges[row][boundary] == EDGE_DOOR) {
+                    *out = (Vector3){ boundary * CELL_SIZE, 0.0f,
+                                      (row + 0.5f) * CELL_SIZE };
+                    return true;
+                }
+            }
+        }
+    }
+
+    /* Stacked: the boundary is a horizontal grid line. */
+    if (a->y + a->h == b->y || b->y + b->h == a->y) {
+        int boundary = (a->y + a->h == b->y) ? b->y : a->y;
+        int colLo = (a->x > b->x) ? a->x : b->x;
+        int colHi = (a->x + a->w < b->x + b->w) ? a->x + a->w : b->x + b->w;
+        if (boundary >= 0 && boundary <= GRID_ROWS) {
+            for (int col = colLo; col < colHi; col++) {
+                if (col < 0 || col >= GRID_COLS) continue;
+                if (hEdges[boundary][col] == EDGE_DOOR) {
+                    *out = (Vector3){ (col + 0.5f) * CELL_SIZE, 0.0f,
+                                      boundary * CELL_SIZE };
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
 }
 
 
@@ -66,6 +123,7 @@ int main(int argc, char **argv) {
     ActorData actorStates[MAX_ACTORS] = { 0 };
     ProceduralCharacter characters[MAX_ACTORS] = { 0 };
     bool actorSeen[MAX_ACTORS] = { 0 };
+    int prevRoomLoc[MAX_ACTORS][2] = { 0 };
 
     // Camera initial setup (independent of actor)
     Camera3D camera = { 0 };
@@ -128,7 +186,27 @@ int main(int argc, char **argv) {
                     actorSeen[i] = true;
                 } else {
                     characters[i].hasTarget = true;
+                    characters[i].hasVia = false;
+
+                    // On a room change, walk through the door joining the two
+                    // rooms so both straight segments stay inside a room.
+                    if (latest.room_loc[0] != prevRoomLoc[i][0] ||
+                        latest.room_loc[1] != prevRoomLoc[i][1]) {
+                        Room *from = FindRoomAt(rooms, roomCount,
+                                                prevRoomLoc[i][0], prevRoomLoc[i][1]);
+                        Room *to = FindRoomAt(rooms, roomCount,
+                                              latest.room_loc[0], latest.room_loc[1]);
+                        Vector3 door;
+                        if (from != NULL && to != NULL &&
+                            FindDoorBetween(from, to, &door)) {
+                            characters[i].viaPosition = door;
+                            characters[i].hasVia = true;
+                        }
+                    }
                 }
+
+                prevRoomLoc[i][0] = latest.room_loc[0];
+                prevRoomLoc[i][1] = latest.room_loc[1];
             }
             UpdateCharacter(&characters[i], dt);
         }
