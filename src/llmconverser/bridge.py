@@ -1,9 +1,10 @@
 import subprocess
 
+from loguru import logger
 from pydantic import BaseModel
 
 from llmconverser.app.shm import SHMWrapper
-from llmconverser.models.world import Map, Room
+from llmconverser.models.world import Map
 
 
 class SHMActorPayload(BaseModel):
@@ -13,53 +14,24 @@ class SHMActorPayload(BaseModel):
 
 
 class SHMRoomPayload(BaseModel):
-    """Twin of C struct `Room`"""
+    """Twin of C struct `Room` (field order must match the C struct)."""
 
+    # room name to print
     id: str
+    # layout
     x: int
     y: int
     w: int
     h: int
+    # (left, top, right, bottom) distances; -1 = no door
+    doors: tuple[int, int, int, int]
 
 
 class SHMMapPayload(BaseModel):
+    """Twin of C struct `Map`, minus the sequence/shutdown header."""
+
+    room_count: int
     rooms: list[SHMRoomPayload]
-
-
-def layout_rooms(rooms: dict[tuple[int, int], Room], min_size: int = 1):
-    """Coarse (cx,cy) -> fine (x, y, w, h).
-
-    Rooms sharing a coarse column share a width, rooms sharing a coarse row
-    share a height. Every 4-adjacent coarse pair therefore becomes one exact
-    shared edge, so CarveRoom + GenerateEdgesAndDoors yield a door for each.
-    """
-    cols = sorted({cx for cx, _ in rooms})
-    rows = sorted({cy for _, cy in rooms})
-
-    col_w = {c: min_size for c in cols}
-    row_h = {r: min_size for r in rows}
-    for (cx, cy), room in rooms.items():
-        w, h = room.grid  # e.g. (3, 2)
-        col_w[cx] = max(col_w[cx], w)
-        row_h[cy] = max(row_h[cy], h)
-
-    x_of, acc = {}, 0
-    for c in cols:
-        x_of[c] = acc
-        acc += col_w[c]
-    total_w = acc
-
-    y_of, acc = {}, 0
-    for r in rows:
-        y_of[r] = acc
-        acc += row_h[r]
-    total_h = acc
-
-    layout = {
-        (cx, cy): (x_of[cx], y_of[cy], col_w[cx], row_h[cy])
-        for (cx, cy) in rooms
-    }
-    return layout, (total_w, total_h)
 
 
 def create_actor_state_shm(actor):
@@ -67,7 +39,7 @@ def create_actor_state_shm(actor):
         room_loc=(0, 0), grid_loc=(0, 0), animation_id="dummy_animation"
     )
     actor_state = SHMWrapper(
-        name=f"{actor.name.lower()}_state", model=dummy_payload, static=False
+        name=f"{actor.name.lower()}_state", model=dummy_payload
     )
     return actor_state
 
@@ -78,20 +50,21 @@ def initialize_app(map: Map) -> subprocess.Popen:
     )
 
     # Populate SHMMapPayload with room data
-    layout, (total_w, total_h) = layout_rooms(map.rooms)
-    if total_w > 20 or total_h > 20:  # GRID_COLS / GRID_ROWS
-        raise ValueError(
-            f"layout {total_w}x{total_h} exceeds the 20x20 carve grid"
-        )
+    layout = map.layout
+    for warning in map.layout_warnings:
+        logger.warning(f"Map layout: {warning}")
 
     payload = SHMMapPayload(
+        room_count=len(map.rooms),
         rooms=[
-            SHMRoomPayload(id=room.id, x=x, y=y, w=w, h=h)
+            SHMRoomPayload(id=room.id, x=x, y=y, w=w, h=h, doors=room.doors)
             for (cx, cy), room in map.rooms.items()
             for (x, y, w, h) in [layout[(cx, cy)]]
-        ]
+        ],
     )
-    map_shm = SHMWrapper(name="map_shm", model=payload, static=False)
+    # static=True sizes the buffer from the schema (max_elements/default_str_bytes),
+    # which is exactly what SHMWrapper.write packs; actual-size sizing is too small.
+    map_shm = SHMWrapper(name="map_shm", model=payload)
     map_shm.write(payload)
     map_shm.wait_till_read()
     map_shm.cleanup()
@@ -100,7 +73,11 @@ def initialize_app(map: Map) -> subprocess.Popen:
 
 
 def update_app(shm, dm, actor):
+    # Send fine-grid coordinates: the C side renders cells, not coarse rooms.
+    x, y, w, h = dm.map.layout[actor.location]
     payload = SHMActorPayload(
-        room_loc=actor.location, grid_loc=(0, 0), animation_id="no_animation"
+        room_loc=(x, y),
+        grid_loc=(x + w // 2, y + h // 2),
+        animation_id="no_animation",
     )
     shm.write(payload)

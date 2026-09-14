@@ -81,8 +81,8 @@ class SHMWrapper:
     def is_read(self) -> bool:
         """Return True if the send message is read correctly, else False.
         If the message is read correctly, also update the status to IDLE."""
-        condition = struct.unpack("=I", self.shm.buf, 0)
-        if condition == _SequenceType.READ:
+        condition = struct.unpack_from("=I", self.shm.buf, 0)[0]
+        if condition == _SequenceType.READ.value:
             self._sequence = _SequenceType.IDLE
             struct.pack_into("=I", self.shm.buf, 0, self._sequence.value)
             return True

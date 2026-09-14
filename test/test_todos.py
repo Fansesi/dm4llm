@@ -15,7 +15,7 @@ sys.path.insert(
 from pydantic import ValidationError
 
 from llmconverser.actor import Actor
-from llmconverser.dm import initialize_dungeon_master
+from llmconverser.dm import DungeonMaster
 from llmconverser.models.objectives import (
     ActorAtCheck,
     AffinityAtLeastCheck,
@@ -62,7 +62,7 @@ def allow_all_items(dm):
 
 def make_world():
     """A fresh world with Maya and Elias both in the Heat Engine Room."""
-    dm = initialize_dungeon_master()
+    dm = DungeonMaster()
     maya = Actor(client=None, name="Maya")
     elias = Actor(client=None, name="Elias")
     dm.register_actor(maya)
