@@ -5,6 +5,7 @@ Runs without any test framework or network access:
     uv run python test/test_tools.py
 """
 
+import json
 import os
 import sys
 
@@ -14,18 +15,27 @@ sys.path.insert(
 
 from llmconverser.actor import Actor
 from llmconverser.dm import initialize_dungeon_master
-from llmconverser.objectives import Condition, ItemStateCheck
-from llmconverser.structures import Action, ActionInfo
+from llmconverser.models.objectives import Condition, ItemStateCheck
+from llmconverser.models.primitives import Skills
 from llmconverser.tools import (
     TM,
     examine_surroundings,
     give_item,
+    hide,
     interact_with,
     log_internal_state,
     move_to,
+    peek,
+    pickpocket,
+    play_instrument,
     see_inventory,
+    shout,
+    sing,
     speak,
+    steal,
+    wait,
 )
+from llmconverser.models.world import Action, ActionInfo
 
 
 def allow_all_items(dm):
@@ -63,6 +73,33 @@ def make_world():
     dm.register_actor(elias)
     allow_all_items(dm)
     return dm, maya, elias
+
+
+class FixedRng:
+    """Deterministic stand-in for dm.rng (always rolls the same d20)."""
+
+    def __init__(self, value):
+        self.value = value
+
+    def randint(self, a, b):
+        return max(a, min(b, self.value))
+
+
+class _FakeFunction:
+    def __init__(self, name, arguments):
+        self.name = name
+        self.arguments = json.dumps(arguments)
+
+
+class _FakeToolCall:
+    def __init__(self, name, arguments, id="call_1"):
+        self.id = id
+        self.function = _FakeFunction(name, arguments)
+
+
+def _room_item(dm, room_id, item_id):
+    room = dm.map.get_room(*dm.map.coord_of(room_id))
+    return next(item for item in room.includes if item.id == item_id)
 
 
 def test_schema_docs_and_enum():
@@ -354,6 +391,242 @@ def test_item_action_helpers_are_strict():
 
     dm.item_state("item_metal_toolbox").locked = True
     assert toolbox().satisfied_actions(Action.OPEN, dm) == []
+
+
+## Social, stealth and performance tools
+
+
+def test_tools_registered_and_flags():
+    expected = {
+        "shout": True,
+        "peek": False,
+        "hide": True,
+        "pickpocket": False,
+        "steal": False,
+        "play_instrument": True,
+        "sing": True,
+        "wait": True,
+    }
+    for name, observable in expected.items():
+        tool = TM.get_tool(name)
+        assert tool is not None, name
+        assert tool.observable is observable, name
+        params = tool.parameters_schema["properties"]
+        assert "actor" not in params and "dm" not in params, name
+
+    assert "dialogue" in TM.get_tool("shout").parameters_schema["properties"]
+    assert "room_id" in TM.get_tool("peek").parameters_schema["properties"]
+    hide_params = TM.get_tool("hide").parameters_schema
+    assert "item_id" in hide_params["properties"]
+    assert "item_id" in hide_params["required"]
+    pick_params = TM.get_tool("pickpocket").parameters_schema
+    assert "character_id" in pick_params["properties"]
+
+
+def test_wait_sing_and_play_rolls():
+    dm, maya, _ = make_world()
+    dm.rng = FixedRng(20)
+    assert "wait" in wait(maya, dm).lower()
+
+    assert "charisma" in sing(maya, dm) and "DC 10" in sing(maya, dm)
+    maya.skills.charisma = 5
+    dm.rng = FixedRng(1)
+    assert "cracks" in sing(maya, dm).lower()
+
+    coord = dm.map.coord_of("room_recreation_lounge")
+    maya.location = coord
+    guitar = _room_item(dm, "room_recreation_lounge", "item_acoustic_guitar")
+    assert guitar.matching_actions(Action.PLAY)
+
+    maya.skills.dexterity = 15
+    dm.rng = FixedRng(20)
+    out = play_instrument("item_acoustic_guitar", maya, dm)
+    assert "skilfully" in out
+
+    maya.skills.dexterity = 5
+    dm.rng = FixedRng(1)
+    assert "sour" in play_instrument("item_acoustic_guitar", maya, dm).lower()
+
+    # an item that does not declare PLAY is refused
+    set_item_actions(dm, "item_dartboard", ActionInfo(action=Action.INSPECT))
+    assert "cannot PLAY" in play_instrument("item_dartboard", maya, dm)
+
+
+def test_hide_reveal_and_conditions():
+    dm, maya, elias = make_world()
+    set_item_actions(
+        dm,
+        "item_metal_toolbox",
+        ActionInfo(action=Action.HIDE, additional="hidden"),
+        ActionInfo(action=Action.OPEN, additional="opened"),
+    )
+
+    # a satisfied HIDE conceals the actor
+    out = hide("item_metal_toolbox", maya, dm)
+    assert "hidden" in out.lower()
+    assert dm.is_hidden(maya)
+    assert maya not in dm.actors_in("room_heat_engine")
+    assert "hidden inside" in dm.room_enter(maya).lower()
+    assert "Maya" not in dm.room_enter(elias)
+
+    # opening the container reveals and releases her
+    out = interact_with("item_metal_toolbox", Action.OPEN, elias, dm)
+    assert "Maya" in out and "hiding inside" in out
+    assert not dm.is_hidden(maya)
+    assert maya in dm.actors_in("room_heat_engine")
+
+    # a declared HIDE whose Condition fails is refused with its message
+    set_item_actions(
+        dm,
+        "item_metal_toolbox",
+        ActionInfo(
+            action=Action.HIDE,
+            condition=Condition(
+                item_state=ItemStateCheck(
+                    item_id="item_metal_toolbox", locked=True
+                )
+            ),
+            failure_message="The toolbox is clamped shut.",
+        ),
+    )
+    dm.item_state("item_metal_toolbox").locked = False
+    assert (
+        hide("item_metal_toolbox", maya, dm) == "The toolbox is clamped shut."
+    )
+    assert not dm.is_hidden(maya)
+
+    # an item that never declares HIDE cannot conceal anyone
+    set_item_actions(dm, "item_wrench", ActionInfo(action=Action.TAKE))
+    assert "cannot HIDE" in hide("item_wrench", maya, dm)
+
+
+def test_emergence_on_observable_action():
+    dm, maya, _ = make_world()
+    set_item_actions(dm, "item_metal_toolbox", ActionInfo(action=Action.HIDE))
+    hide("item_metal_toolbox", maya, dm)
+    assert dm.is_hidden(maya)
+
+    # private tools leave her hidden
+    TM.execute_tool_calls([_FakeToolCall("see_inventory", {})], maya, dm)
+    assert dm.is_hidden(maya)
+
+    # hide itself does not emerge her
+    TM.execute_tool_calls(
+        [_FakeToolCall("hide", {"item_id": "item_metal_toolbox"})], maya, dm
+    )
+    assert dm.is_hidden(maya)
+
+    # any other observable action does
+    TM.execute_tool_calls([_FakeToolCall("wait", {})], maya, dm)
+    assert not dm.is_hidden(maya)
+
+
+def test_shout_perception_buckets():
+    dm, maya, _ = make_world()
+    keen = Actor(client=None, name="Keen", skills=Skills(wisdom=16))
+    mid = Actor(client=None, name="Mid", skills=Skills(wisdom=13))
+    dull = Actor(client=None, name="Dull", skills=Skills(wisdom=8))
+    far = Actor(client=None, name="Far", skills=Skills(wisdom=20))
+    for actor in (keen, mid, dull):
+        dm.register_actor(actor)
+    dm.register_actor(far, location=(9, 9))
+
+    out = shout("Fire in the galley!", maya, dm)
+    assert out == 'You shout: "Fire in the galley!"'
+
+    keen_line = dm.consume_notices("keen")[0]
+    assert "Maya" in keen_line and "Heat Engine Room" in keen_line
+
+    mid_line = dm.consume_notices("mid")[0]
+    assert "Maya" in mid_line and "Heat Engine Room" not in mid_line
+
+    dull_line = dm.consume_notices("dull")[0]
+    assert "Someone shouts" in dull_line and "Maya" not in dull_line
+
+    # the shouter and actors in distant rooms hear nothing
+    assert dm.consume_notices("maya") == []
+    assert dm.consume_notices("far") == []
+
+
+def test_peek_adjacency_and_privacy():
+    dm, maya, elias = make_world()
+    Tool = TM.get_tool("peek")
+    assert Tool.observable is False
+
+    coord = dm.map.neighbors(*maya.location)[0]
+    room_id = dm.map.get_room(*coord).id
+    elias.location = coord
+    dm.record_action(
+        elias, "interact_with", {"item_id": "x", "action_type": "TAKE"}
+    )
+
+    out = peek(room_id, maya, dm)
+    assert "Elias" in out and "interact_with" in out
+
+    # a room that is not directly connected is refused
+    far = next(
+        c
+        for c in dm.map.rooms
+        if abs(c[0] - maya.location[0]) + abs(c[1] - maya.location[1]) > 1
+    )
+    far_id = dm.map.get_room(*far).id
+    assert "directly connected" in peek(far_id, maya, dm)
+
+    assert "no room with the id" in peek("room_nowhere", maya, dm)
+
+
+def test_pickpocket_and_steal():
+    dm, maya, elias = make_world()
+    wrench = _room_item(dm, "room_heat_engine", "item_wrench")
+    dm.map.get_room(*maya.location).includes.remove(wrench)
+    elias.inventory.add(wrench)
+
+    # a good roll reads the target's pockets
+    maya.skills.dexterity = 10
+    dm.rng = FixedRng(20)
+    out = pickpocket("elias", maya, dm)
+    assert "item_wrench" in out
+
+    # a poor roll reveals nothing
+    dm.rng = FixedRng(1)
+    out = pickpocket("elias", maya, dm)
+    assert "item_wrench" not in out
+
+    # a hidden target cannot be reached
+    dm.hidden["elias"] = "item_metal_toolbox"
+    assert "cannot reach" in pickpocket("elias", maya, dm)
+    dm.emerge(elias)
+
+    # a successful steal transfers the item
+    dm.rng = FixedRng(20)
+    out = steal("item_wrench", "elias", maya, dm)
+    assert "lift" in out
+    assert maya.inventory.get("item_wrench") is not None
+    assert elias.inventory.get("item_wrench") is None
+
+    # put it back, then fail: the owner is notified and keeps the item
+    maya.inventory.remove(wrench)
+    elias.inventory.add(wrench)
+    maya.skills.dexterity = 1
+    dm.rng = FixedRng(1)
+    out = steal("item_wrench", "elias", maya, dm)
+    assert "notices" in out
+    assert elias.inventory.get("item_wrench") is not None
+    notices = dm.consume_notices("elias")
+    assert notices and "hand" in notices[0]
+
+    # same-room requirement and self-target are refused
+    elias.location = dm.map.neighbors(*maya.location)[0]
+    assert "same room" in pickpocket("elias", maya, dm)
+    assert "yourself" in steal("item_wrench", "maya", maya, dm)
+
+
+def test_interact_with_redirects_hide_and_play():
+    dm, maya, _ = make_world()
+    assert "`hide`" in interact_with("item_wrench", Action.HIDE, maya, dm)
+    assert "`play_instrument`" in interact_with(
+        "item_wrench", Action.PLAY, maya, dm
+    )
 
 
 if __name__ == "__main__":

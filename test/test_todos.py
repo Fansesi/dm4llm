@@ -15,8 +15,8 @@ sys.path.insert(
 from pydantic import ValidationError
 
 from llmconverser.actor import Actor
-from llmconverser.dm import initialize_dungeon_master
-from llmconverser.objectives import (
+from llmconverser.dm import DungeonMaster
+from llmconverser.models.objectives import (
     ActorAtCheck,
     AffinityAtLeastCheck,
     CarriesCheck,
@@ -30,15 +30,20 @@ from llmconverser.objectives import (
     describe_unmet,
     evaluate,
 )
-from llmconverser.structures import Action, ActionInfo
+from llmconverser.models.primitives import (
+    ITEM_STATE_FIELDS,
+    SKILL_FIELDS,
+    ItemState,
+    Skills,
+)
 from llmconverser.tools import (
     TM,
     interact_with,
     log_internal_state,
     move_to,
-    see_todo,
     see_todos,
 )
+from llmconverser.models.world import Action, ActionInfo, Map
 
 
 def allow_all_items(dm):
@@ -57,7 +62,7 @@ def allow_all_items(dm):
 
 def make_world():
     """A fresh world with Maya and Elias both in the Heat Engine Room."""
-    dm = initialize_dungeon_master()
+    dm = DungeonMaster()
     maya = Actor(client=None, name="Maya")
     elias = Actor(client=None, name="Elias")
     dm.register_actor(maya)
@@ -83,18 +88,12 @@ def _fix_engine_todo():
 
 def test_todo_tools_registered_and_readonly():
     see = TM.get_tool("see_todos")
-    detail = TM.get_tool("see_todo")
-    assert see is not None and detail is not None
+    assert see is not None
 
-    for tool in (see, detail):
-        params = tool.parameters_schema
-        assert "actor" not in params["properties"]
-        assert "dm" not in params["properties"]
-        assert tool.description
-
-    detail_params = detail.parameters_schema
-    assert "todo_id" in detail_params["properties"]
-    assert "todo_id" in detail_params["required"]
+    params = see.parameters_schema
+    assert "actor" not in params["properties"]
+    assert "dm" not in params["properties"]
+    assert see.description
 
     # there must be no way for an actor to complete a task themselves
     for banned in (
@@ -445,22 +444,13 @@ def test_todo_lifecycle_and_dm_completion():
     assert dm.get_todo("fix-heat-engine").status == TodoStatus.DONE
 
 
-def test_see_todos_and_see_todo_text():
-    dm, maya, elias = make_world()
+def test_see_todos_text():
+    dm, maya, _elias = make_world()
     dm.item_state("item_heat_engine").functional = False
     dm.assign_todo(_fix_engine_todo())
 
     listing = see_todos(maya, dm)
     assert "[open] fix-heat-engine: Fix the heat engine (required)" in listing
-
-    detail = see_todo("fix-heat-engine", maya, dm)
-    assert "Fix the heat engine" in detail
-    assert "Make the heat engine functional again." in detail
-    assert "Status: open" in detail
-
-    # an actor cannot read another actor's task, and unknown ids are reported
-    assert "not one of your tasks" in see_todo("fix-heat-engine", elias, dm)
-    assert "no task with the id 'nope'" in see_todo("nope", maya, dm)
 
 
 def test_describe_unmet_condition():
@@ -547,6 +537,63 @@ def test_describe_unmet_condition():
     assert describe_unmet(Condition(custom=lambda dungeon: False), dm) == [
         "a special requirement is not met"
     ]
+
+
+def test_check_models_subclass_primitives():
+    # the checks are the primitives: field definitions live in one place
+    assert issubclass(ItemStateCheck, ItemState)
+    assert issubclass(SkillsAtLeastCheck, Skills)
+    assert set(ItemStateCheck.model_fields) == {
+        *ITEM_STATE_FIELDS,
+        "item_id",
+    }
+    assert set(SkillsAtLeastCheck.model_fields) == {*SKILL_FIELDS, "actor"}
+
+    # unset fields stay None ("don't care"); only provided ones constrain
+    state_check = ItemStateCheck(item_id="item_heat_engine", functional=True)
+    assert state_check.functional is True
+    assert all(
+        getattr(state_check, name) is None
+        for name in ITEM_STATE_FIELDS
+        if name != "functional"
+    )
+
+    skill_check = SkillsAtLeastCheck(actor="maya", dexterity=12)
+    assert skill_check.dexterity == 12
+    assert all(
+        getattr(skill_check, name) is None
+        for name in SKILL_FIELDS
+        if name != "dexterity"
+    )
+
+    # extra fields are still rejected through the subclass config
+    for bad in (
+        lambda: SkillsAtLeastCheck(actor="maya", luck=5),
+        lambda: ItemStateCheck(item_id="item_heat_engine", speed=True),
+    ):
+        try:
+            bad()
+            raise AssertionError("extra field should raise")
+        except ValidationError:
+            pass
+
+
+def test_condition_and_map_json_round_trip():
+    # map.json embeds Conditions; a plain model_dump()/re-validate must keep
+    # "unset field = don't care" so constraints never silently widen.
+    dm, _maya, _elias = make_world()
+    condition = Condition(
+        item_state=ItemStateCheck(item_id="item_heat_engine", functional=True),
+        skills_at_least=SkillsAtLeastCheck(actor="maya", dexterity=12),
+    )
+    clone = Condition.model_validate_json(condition.model_dump_json())
+    assert clone.item_state.functional is True
+    assert clone.item_state.powered_on is None
+    assert clone.skills_at_least.dexterity == 12
+    assert clone.skills_at_least.strength is None
+
+    reloaded = Map.model_validate(dm.map.model_dump())
+    assert reloaded.rooms.keys() == dm.map.rooms.keys()
 
 
 if __name__ == "__main__":

@@ -153,7 +153,6 @@ def test_observability_flags():
         "examine_surroundings",
         "see_inventory",
         "see_todos",
-        "see_todo",
     ):
         assert TM.get_tool(private).observable is False, private
 

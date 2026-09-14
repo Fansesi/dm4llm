@@ -1,14 +1,19 @@
 from loguru import logger
 
 from llmconverser.actor import create_actors
-from llmconverser.dm import initialize_dungeon_master
-from llmconverser.objectives import (
-    CarriesCheck,  # noqa
+from llmconverser.bridge import (
+    create_actor_state_shm,
+    initialize_app,
+    update_app,
+)
+from llmconverser.dm import DungeonMaster
+from llmconverser.models.objectives import (
+    CarriesCheck,
     Condition,
     ItemStateCheck,
-    SkillsAtLeastCheck,
     Todo,
 )
+from llmconverser.models.world import initialize_map
 from llmconverser.tools import TM
 
 
@@ -41,7 +46,6 @@ def setup_scenario(dm):
     """Seed the initial world state and assign the example objectives."""
     # The heating is failing when the scenario starts, so fixing it is real work.
     dm.item_state("item_heat_engine").functional = False
-
     dm.assign_todo(
         Todo(
             id="fix-heat-engine",
@@ -60,36 +64,53 @@ def setup_scenario(dm):
         )
     )
 
-    # dm.assign_todo(
-    #     Todo(
-    #         id="locate-flare-gun",
-    #         title="Recover the flare gun",
-    #         description=(
-    #             "Bring the flare gun from the Airlock Staging area so it can "
-    #             "be used for emergency signalling."
-    #         ),
-    #         assigned_to="elias",
-    #         required=True,
-    #         condition=Condition(
-    #             carries=CarriesCheck(actor="elias", item_id="item_flare_gun")
-    #         ),
-    #     )
-    # )
-
     dm.assign_todo(
         Todo(
-            id="make-maya-laugh",
-            title="Make Maya laugh",
+            id="locate-flare-gun",
+            title="Recover the flare gun",
             description=(
-                "Make Maya laugh by speaking (maybe some jokes?) or by acting."
+                "Bring the flare gun from the Airlock Staging area so it can "
+                "be used for emergency signalling."
             ),
             assigned_to="elias",
             required=True,
             condition=Condition(
-                skills_at_least=SkillsAtLeastCheck(actor="elias", charisma=12)
+                carries=CarriesCheck(actor="elias", item_id="item_flare_gun")
             ),
         )
     )
+
+    dm.assign_todo(
+        Todo(
+            id="use-hf-transceiver",
+            title="Use the hf-transceiver",
+            description=(
+                "Use the hf-transceiver item in Radio Comms to get information form abroad."
+            ),
+            assigned_to="elias",
+            required=True,
+            condition=Condition(
+                item_state=ItemStateCheck(
+                    item_id="item_hf_transceiver", used=True
+                )
+            ),
+        )
+    )
+
+    # dm.assign_todo(
+    #     Todo(
+    #         id="make-maya-laugh",
+    #         title="Make Maya laugh",
+    #         description=(
+    #             "Make Maya laugh by speaking (maybe some jokes?) or by acting."
+    #         ),
+    #         assigned_to="elias",
+    #         required=True,
+    #         condition=Condition(
+    #             skills_at_least=SkillsAtLeastCheck(actor="elias", charisma=12)
+    #         ),
+    #     )
+    # )
 
 
 def play_turn(dm, actor):
@@ -109,11 +130,21 @@ def main():
 
     # Initialization
     maya, elias = create_actors(TM)
-    dm = initialize_dungeon_master()
+    maya.location = (2, 2)
+    elias.location = (3, 0)
+    map_ = initialize_map()
+    dm = DungeonMaster(map_)
 
     dm.register_actor(maya)
     dm.register_actor(elias)
     setup_scenario(dm)
+
+    # Renderer initialization: one state block per registered actor.
+    initialize_app(map_, dm.actors.values())
+    actor_state_shms = {
+        name: create_actor_state_shm(actor, dm)
+        for name, actor in dm.actors.items()
+    }
 
     # Main gameplay loop
     # NOTE(burak): this is not extensible on purpose. Write abstractions later.
@@ -136,8 +167,13 @@ def main():
                 )
                 break
 
+            for name, state_shm in actor_state_shms.items():
+                update_app(shm=state_shm, dm=dm, actor=dm.actors[name])
+
         except KeyboardInterrupt:
             logger.game("Game ends.")
+            for shm in actor_state_shms.values():
+                shm.cleanup()
             break
 
 
