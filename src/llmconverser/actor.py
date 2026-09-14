@@ -144,6 +144,13 @@ class Actor:
                     self.history, self, dm
                 )
                 if response is None or tool_responses is None:
+                    logger.warning("Warning the model to produce tool call.")
+                    self.history.append(
+                        {
+                            "role": "user",
+                            "content": "You did not put up a valid tool call. Try again.",
+                        }
+                    )
                     continue
 
                 message = response.choices[0].message

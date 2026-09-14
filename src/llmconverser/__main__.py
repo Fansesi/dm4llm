@@ -1,17 +1,16 @@
 from loguru import logger
 
 from llmconverser.actor import create_actors
-from llmconverser.bridge import (
+from llmconverser.bridge import (  # noqa
     create_actor_state_shm,
     initialize_app,
     update_app,
 )
 from llmconverser.dm import DungeonMaster
 from llmconverser.models.objectives import (
-    CarriesCheck,  # noqa
+    CarriesCheck,
     Condition,
     ItemStateCheck,
-    SkillsAtLeastCheck,
     Todo,
 )
 from llmconverser.models.world import initialize_map
@@ -66,36 +65,53 @@ def setup_scenario(dm):
         )
     )
 
-    # dm.assign_todo(
-    #     Todo(
-    #         id="locate-flare-gun",
-    #         title="Recover the flare gun",
-    #         description=(
-    #             "Bring the flare gun from the Airlock Staging area so it can "
-    #             "be used for emergency signalling."
-    #         ),
-    #         assigned_to="elias",
-    #         required=True,
-    #         condition=Condition(
-    #             carries=CarriesCheck(actor="elias", item_id="item_flare_gun")
-    #         ),
-    #     )
-    # )
-
     dm.assign_todo(
         Todo(
-            id="make-maya-laugh",
-            title="Make Maya laugh",
+            id="locate-flare-gun",
+            title="Recover the flare gun",
             description=(
-                "Make Maya laugh by speaking (maybe some jokes?) or by acting."
+                "Bring the flare gun from the Airlock Staging area so it can "
+                "be used for emergency signalling."
             ),
             assigned_to="elias",
             required=True,
             condition=Condition(
-                skills_at_least=SkillsAtLeastCheck(actor="elias", charisma=12)
+                carries=CarriesCheck(actor="elias", item_id="item_flare_gun")
             ),
         )
     )
+
+    dm.assign_todo(
+        Todo(
+            id="use-hf-transceiver",
+            title="Use the hf-transceiver",
+            description=(
+                "Use the hf-transceiver item in Radio Comms to get information form abroad."
+            ),
+            assigned_to="elias",
+            required=True,
+            condition=Condition(
+                item_state=ItemStateCheck(
+                    item_id="item_hf_transceiver", used=True
+                )
+            ),
+        )
+    )
+
+    # dm.assign_todo(
+    #     Todo(
+    #         id="make-maya-laugh",
+    #         title="Make Maya laugh",
+    #         description=(
+    #             "Make Maya laugh by speaking (maybe some jokes?) or by acting."
+    #         ),
+    #         assigned_to="elias",
+    #         required=True,
+    #         condition=Condition(
+    #             skills_at_least=SkillsAtLeastCheck(actor="elias", charisma=12)
+    #         ),
+    #     )
+    # )
 
 
 def play_turn(dm, actor):
@@ -115,6 +131,8 @@ def main():
 
     # Initialization
     maya, elias = create_actors(TM)
+    maya.location = (2, 2)
+    elias.location = (3, 0)
     map_ = initialize_map()
     dm = DungeonMaster(map_)
 
@@ -123,19 +141,16 @@ def main():
     setup_scenario(dm)
 
     # Renderer initialization
-    initialize_app(map_)
-
-    breakpoint()
-
-    maya_state_shm = create_actor_state_shm(maya)
-    elias_state_shm = create_actor_state_shm(elias)
+    # initialize_app(map_)
+    # maya_state_shm = create_actor_state_shm(maya)
+    # elias_state_shm = create_actor_state_shm(elias)
 
     # Main gameplay loop
     # NOTE(burak): this is not extensible on purpose. Write abstractions later.
     while True:
         try:
             logger.game(f"################ ROUND {dm.round}")
-            play_turn(dm, maya)
+            # play_turn(dm, maya)
             play_turn(dm, elias)
 
             if dm.round % 5 == 4:
@@ -151,8 +166,8 @@ def main():
                 )
                 break
 
-            update_app(shm=maya_state_shm, dm=dm, actor=maya)
-            update_app(shm=elias_state_shm, dm=dm, actor=elias)
+            # update_app(shm=maya_state_shm, dm=dm, actor=maya)
+            # update_app(shm=elias_state_shm, dm=dm, actor=elias)
 
         except KeyboardInterrupt:
             logger.game("Game ends.")

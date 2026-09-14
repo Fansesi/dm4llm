@@ -667,7 +667,8 @@ def log_internal_state(
 ## Tasks (read-only; completion is verified by the narrator)
 @TM.register(observable=False)
 def see_todos(actor: Actor, dm: DungeonMaster) -> str:
-    """List the tasks assigned to you and their current status.
+    """List the tasks assigned to you, their current status and more details to
+    help you to accomplish the task.
 
     Use this to recall what you are expected to accomplish. Open tasks are the
     ones you should work toward; finished tasks are shown as done. Tasks are
