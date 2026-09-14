@@ -1,427 +1,192 @@
 {
     "rooms": {
         "0,0": {
-            "id": "room_heat_engine",
+            "id": "room_airlock_staging",
             "includes": [
                 {
-                    "id": "item_heat_engine",
-                    "desc": "Primary heating engine that circulates hot water throughout Station Delta.",
-                    "weight": 850.0,
-                    "actions": [
-                        {
-                            "action": "INSPECT",
-                            "additional": "Heavy cast-iron boiler casing. Condensation runs down the manifold pipes feeding the station's radiator network."
-                        },
-                        {
-                            "action": "TURN_ON",
-                            "condition": {
-                                "item_state": {
-                                    "item_id": "item_heat_engine",
-                                    "functional": true
-                                }
-                            },
-                            "additional": "The burner injectors fire with a hollow roar, sending pressurized hot water surging through the floor conduits.",
-                            "failure_message": "The engine starter shudders and cuts out; internal mechanical damage prevents ignition."
-                        },
-                        {
-                            "action": "TURN_OFF",
-                            "additional": "The combustion flame cuts out and the rumble fades, leaving the pipes to tick as they cool."
-                        },
-                        {
-                            "action": "FIX",
-                            "condition": {
-                                "any": [
-                                    {
-                                        "carries": {
-                                            "actor": "maya",
-                                            "item_id": "item_wrench"
-                                        }
-                                    },
-                                    {
-                                        "carries": {
-                                            "actor": "elias",
-                                            "item_id": "item_wrench"
-                                        }
-                                    }
-                                ]
-                            },
-                            "additional": "You seat the manifold gasket, torque down the flange bolts, and clear the airlock from the fuel lines.",
-                            "failure_message": "You cannot service the high-pressure fittings bare-handed; you need the wrench."
-                        },
-                        {
-                            "action": "SABOTAGE",
-                            "condition": {
-                                "any": [
-                                    {
-                                        "carries": {
-                                            "actor": "maya",
-                                            "item_id": "item_wrench"
-                                        }
-                                    },
-                                    {
-                                        "carries": {
-                                            "actor": "elias",
-                                            "item_id": "item_wrench"
-                                        }
-                                    }
-                                ]
-                            },
-                            "additional": "You crack open the primary glycol return line, venting coolant vapor and tripping the emergency pressure cutoffs.",
-                            "failure_message": "The reinforced valves are seized tight; you need a tool to force them open."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_wrench",
-                    "desc": "Heavy steel adjustable wrench suitable for pipe fittings and engine maintenance.",
-                    "weight": 1.8,
+                    "id": "item_snowshoes",
+                    "desc": "Pair of lightweight aluminum snowshoes fitted with steel crampon cleats.",
+                    "weight": 2.2,
                     "actions": [
                         {
                             "action": "TAKE",
-                            "additional": "The cold steel tool carries substantial heft."
+                            "additional": "You take the snowshoes down from their wall rack."
                         },
                         {
                             "action": "DROP"
                         },
                         {
                             "action": "INSPECT",
-                            "additional": "A 15-inch drop-forged adjustable wrench with knurled adjustment threads and minor surface rust."
+                            "additional": "Lightweight aircraft aluminum frames with cold-resistant polyurethane decking and jagged steel toe crampons."
                         },
                         {
                             "action": "USE",
-                            "additional": "You spin the adjustment thumbwheel, aligning the hardened jaws."
+                            "additional": "You cinch the binding straps securely across your boots."
                         }
                     ]
                 },
                 {
-                    "id": "item_engine_oil",
-                    "desc": "Low-viscosity synthetic lubricant resistant to extreme freezing temperatures.",
-                    "weight": 4.5,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You lift the four-liter steel jug of synthetic lubricant."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "A sealed canister labeled 'Arctic Grade Synthetic Lubricant - Pour Point -65C'."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You unseal the spout and pour a measure of golden fluid into the reservoir port."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_replacement_valves",
-                    "desc": "Set of brass pressure valves matching the central boiler manifold.",
-                    "weight": 3.2,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You collect the heavy brass valve set."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "Machined brass one-way check valves wrapped in protective anti-corrosion grease paper."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_steel_workbench",
-                    "desc": "Heavy bolted workbench with a cast-iron mechanic's vise mounted to the corner.",
-                    "weight": 75.0,
-                    "actions": [
-                        {
-                            "action": "INSPECT",
-                            "additional": "Bolted to the structural steel floor beams. Its scarred tabletop is coated in dried cutting fluid and metal filings."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You tighten the heavy iron vise, clamping down its serrated jaws."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_grease_rag",
-                    "desc": "Oily cotton rag used for wiping down fuel linkages and engine casings.",
-                    "weight": 0.1,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You pick up the blackened cloth."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "Thick cotton weave saturated with black synthetic hydrocarbon grease."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You wipe grime and oily residue from your hands."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_pressure_gauge",
-                    "desc": "Analog dial pressure gauge with threaded brass coupling.",
-                    "weight": 0.6,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You pick up the glass-faced dial gauge."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "Dual-scale dial calibrated from 0 to 10 bar. A red hazard stripe marks anything above 6.5 bar."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_metal_toolbox",
-                    "desc": "Dented steel carrying box containing hex keys, pliers, and screwdrivers.",
-                    "weight": 12.0,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You lift the rattling toolbox by its wire handle."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "Stenciled lettering reads: 'STATION DELTA - MECHANICAL MAINTENANCE'."
-                        },
-                        {
-                            "action": "OPEN",
-                            "additional": "The latches spring open. Inside, rows of wrenches, drivers, and pliers lie nested in fitted foam."
-                        },
-                        {
-                            "action": "CLOSE",
-                            "additional": "You drop the steel lid shut and snap the twin hasps down."
-                        },
-                        {
-                            "action": "HIDE",
-                            "additional": "You wedge yourself into the toolbox's shadow and ease the lid down to a crack."
-                        }
-                    ]
-                }
-            ],
-            "grid": [2, 3]
-        },
-        "0,1": {
-            "id": "room_electrical_workshop",
-            "includes": [
-                {
-                    "id": "item_multimeter",
-                    "desc": "Digital multimeter calibrated for continuity, voltage, and resistance diagnostics.",
-                    "weight": 0.4,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You pocket the compact diagnostic multimeter."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "Ruggedized yellow casing with red and black probe leads wrapped neatly around the frame."
-                        },
-                        {
-                            "action": "TURN_ON",
-                            "additional": "The LCD panel illuminates with a high-pitched beep, displaying 0.00 V."
-                        },
-                        {
-                            "action": "TURN_OFF",
-                            "additional": "The digital screen powers down."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You touch the probe leads together; the continuity buzzer sounds clear and sharp."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_soldering_station",
-                    "desc": "Variable-temperature soldering iron with spool of lead-free rosin core solder.",
-                    "weight": 2.1,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You pack up the compact soldering station."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "Features a digital temperature readout, grounded iron cradle, and brass wire cleaning sponge."
-                        },
-                        {
-                            "action": "TURN_ON",
-                            "additional": "The ceramic heating element warms up rapidly, reaching operating temperature."
-                        },
-                        {
-                            "action": "TURN_OFF",
-                            "additional": "The heating indicator cuts off and the iron tip slowly cools down."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You tin the heated tip with rosin-core solder, releasing a thin wisp of acrid smoke."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_spare_fuses",
-                    "desc": "Assorted ceramic cartridge fuses for the primary power distribution panel.",
-                    "weight": 0.3,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You take the package of ceramic fuses."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "Industrial sand-filled ceramic fuses rated for 15A, 30A, and 60A high-voltage circuits."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_schematic_blueprints",
-                    "desc": "Laminated electrical blueprints mapping the station's backup generator wiring.",
-                    "weight": 0.2,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You roll up the laminated schematic prints."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "Detailed circuit tracings mapping the conduit lines connecting the workshop to the communications array."
-                        },
-                        {
-                            "action": "READ",
-                            "additional": "A margin note in red grease pencil reads: 'Primary bus coupler trips under 12kW load. Emergency bypass routed through radio room console.'"
-                        }
-                    ]
-                },
-                {
-                    "id": "item_wire_strippers",
-                    "desc": "Hand tool designed for cutting and stripping high-gauge insulated copper wiring.",
-                    "weight": 0.3,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You take the spring-loaded wire strippers."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "Precision hardened blades with gauge markings from 10 to 22 AWG."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You squeeze the cushioned handles to strip away a section of outer insulation."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_oscilloscope",
-                    "desc": "Dual-channel benchtop digital storage oscilloscope for signal analysis.",
+                    "id": "item_safety_tether",
+                    "desc": "Fifty-meter braided static rope with dual carabiners for whiteout navigation.",
                     "weight": 4.8,
                     "actions": [
                         {
                             "action": "TAKE",
-                            "additional": "You haul the benchtop oscilloscope by its integrated carry handle."
+                            "additional": "You sling the coil of static lifeline over your shoulder."
                         },
                         {
                             "action": "DROP"
                         },
                         {
                             "action": "INSPECT",
-                            "additional": "Dual-channel scope with dual BNC ports, trigger controls, and a calibrated reticle display."
+                            "additional": "An 11mm fluorescent orange static line terminated with heavy-duty screw-gate carabiners."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You clip the screw-lock carabiner to your safety harness ring."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_flare_gun",
+                    "desc": "Single-shot 25mm signaling pistol alongside three high-intensity red flares.",
+                    "weight": 1.4,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You pick up the bright orange signaling launcher."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "A corrosion-proof polymer flare gun stamped '12-GAUGE / 25MM EMERGENCY ONLY'."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You cock the hammer and fire; a crimson magnesium star screams upward, lighting the blizzard with a red glare."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_boot_rack",
+                    "desc": "Heated metal boot drying rack running against the interior wall.",
+                    "weight": 15.0,
+                    "actions": [
+                        {
+                            "action": "INSPECT",
+                            "additional": "A welded tubular manifold running warm air directly into overturned polar mukluks."
                         },
                         {
                             "action": "TURN_ON",
-                            "additional": "The screen flashes green, settling into a steady horizontal sweep trace."
+                            "additional": "Warm air begins whistling softly through the drying nozzles."
                         },
                         {
                             "action": "TURN_OFF",
-                            "additional": "The electron sweep collapses to a pinpoint and vanishes."
+                            "additional": "The warm air blower cuts out."
                         }
                     ]
                 },
                 {
-                    "id": "item_anti_static_mat",
-                    "desc": "Grounded conductive rubber mat lining the primary electronics work surface.",
-                    "weight": 1.5,
+                    "id": "item_ice_axes",
+                    "desc": "Pair of straight-shaft mountaineering ice axes with forged steel picks.",
+                    "weight": 1.3,
                     "actions": [
                         {
                             "action": "TAKE",
-                            "additional": "You unclip the grounding terminal and roll up the rubber mat."
+                            "additional": "You take the mountaineering ice axes."
                         },
                         {
                             "action": "DROP"
                         },
                         {
                             "action": "INSPECT",
-                            "additional": "A two-layer static dissipative rubber mat fitted with a snap-on grounding cord."
+                            "additional": "Straight anodized shafts with forged chromoly steel picks and reverse curved adzes."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You plant the pick into hard-packed ice; the steel bites deep and holds firm."
                         }
                     ]
                 },
                 {
-                    "id": "item_component_organizer",
-                    "desc": "Plastic modular drawer cabinet filled with resistors, capacitors, and diodes.",
-                    "weight": 3.0,
+                    "id": "item_snow_goggles",
+                    "desc": "Polarized snow goggles with dark lenses to prevent whiteout eye damage.",
+                    "weight": 0.2,
                     "actions": [
                         {
                             "action": "TAKE",
-                            "additional": "You pick up the component drawer organizer."
+                            "additional": "You pocket the polarized snow goggles."
                         },
                         {
                             "action": "DROP"
                         },
                         {
                             "action": "INSPECT",
-                            "additional": "A stack of translucent plastic drawers categorized by electronic component values."
+                            "additional": "Dual-pane thermal lenses with gold mirror coating and foam seal gaskets to prevent freeze-up."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You pull the elastic strap over your head, cutting the blinding whiteout glare."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_avalanche_shovel",
+                    "desc": "Collapsible aluminum snow shovel with an ergonomic T-grip handle.",
+                    "weight": 0.8,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You grab the collapsible aluminum shovel."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "Anodized aluminum blade with a telescoping shaft locked by dual spring-pins."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You extend the telescoping shaft and shovel away dense wind-packed snow."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_bulkhead_door",
+                    "desc": "Reinforced airtight steel hatch fitted with a rotating wheel locking mechanism.",
+                    "weight": 180.0,
+                    "actions": [
+                        {
+                            "action": "INSPECT",
+                            "additional": "A blast-rated marine hatch fitted with an eight-point dogging wheel and thick silicone gasket seals."
                         },
                         {
                             "action": "OPEN",
-                            "additional": "You slide open several drawers, exposing ceramic capacitors, tantalum beads, and power resistors."
+                            "condition": {
+                                "item_state": {
+                                    "item_id": "item_bulkhead_door",
+                                    "locked": false
+                                }
+                            },
+                            "additional": "You shove the heavy door open; freezing air and screaming blizzard gusts roar into the airlock.",
+                            "failure_message": "The hatch is dogged shut; the rotating lock wheel holds it sealed."
                         },
                         {
                             "action": "CLOSE",
-                            "additional": "You push the component drawers back into the frame."
+                            "additional": "You haul the steel hatch inward against the wind until it slams into the rubber seals."
                         },
                         {
-                            "action": "HIDE",
-                            "additional": "You pull the lowest drawers out just enough to fold yourself into the frame."
+                            "action": "UNLOCK",
+                            "additional": "You haul on the center wheel, levering the heavy locking pins back out of their sockets."
                         }
                     ]
                 }
             ],
-            "grid": [4, 4]
+            "grid": [4, 3],
+            "doors": [-1, 2, 1, -1]
         },
         "1,0": {
             "id": "room_meteorology_lab",
@@ -619,7 +384,8 @@
                     ]
                 }
             ],
-            "grid": [5,2]
+            "grid": [3, 6],
+            "doors": [1, 1, 2, -1]
         },
         "2,0": {
             "id": "room_ice_core_archive",
@@ -807,9 +573,10 @@
                     ]
                 }
             ],
-            "grid": [2,2]
+            "grid": [6, 5],
+            "doors": [3, 4, 3, -1]
         },
-        "2,1": {
+        "3,0": {
             "id": "room_biology_lab",
             "includes": [
                 {
@@ -1046,7 +813,193 @@
                     ]
                 }
             ],
-            "grid": [4,3]
+            "grid": [6, 5],
+            "doors": [1, 3, -1 ,-1]
+        },
+        "0,1": {
+            "id": "room_recreation_lounge",
+            "includes": [
+                {
+                    "id": "item_board_games",
+                    "desc": "Worn cardboard boxes containing classic strategy games and card decks.",
+                    "weight": 2.2,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You pick up the stack of worn game boxes."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "Cardboard boxes of Scrabble, Risk, and chess, their corners reinforced with duct tape."
+                        },
+                        {
+                            "action": "OPEN",
+                            "additional": "You open a box, revealing weathered wooden tokens and dice."
+                        },
+                        {
+                            "action": "CLOSE",
+                            "additional": "You replace the game box lid."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You arrange the pieces on the board, contemplating a solitary game of chess."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_film_projector",
+                    "desc": "16mm film reel projector next to a metal rack of archived documentary reels.",
+                    "weight": 11.5,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You lift the heavy 16mm projector by its top handle."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "A Bell & Howell 16mm projector loaded with a documentary reel labeled 'Antarctic Survey 1978'."
+                        },
+                        {
+                            "action": "TURN_ON",
+                            "additional": "The cooling fan whirs, the projection lamp glows, and the film gate begins its rhythmic clicking."
+                        },
+                        {
+                            "action": "TURN_OFF",
+                            "additional": "The projector lamp goes out and the reels spin down to a stop."
+                        },
+                        {
+                            "action": "USE",
+                            "condition": {
+                                "item_state": {
+                                    "item_id": "item_film_projector",
+                                    "powered_on": true
+                                }
+                            },
+                            "additional": "Flickering black-and-white footage of tractor traverses and surveyor tents plays across the far wall.",
+                            "failure_message": "The projector is turned off."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_acoustic_guitar",
+                    "desc": "Steel-string guitar with two replacement strings stored in the body cavity.",
+                    "weight": 2.1,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You pick up the acoustic guitar by its spruce neck."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "A dreadnought acoustic with hairline lacquer cracks from the severe dry cold."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You strum an open chord; the warm tone resonates softly against the metal walls."
+                        },
+                        {
+                            "action": "PLAY",
+                            "additional": "The weathered strings sing under your fingers, the dry cold air carrying the notes down the corridor."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_paperback_library",
+                    "desc": "Bookshelf stacked with historical non-fiction, paperbacks, and polar survey texts.",
+                    "weight": 45.0,
+                    "actions": [
+                        {
+                            "action": "INSPECT",
+                            "additional": "Shelves stuffed with dog-eared science fiction paperbacks, thriller novels, and glacial geology references."
+                        },
+                        {
+                            "action": "READ",
+                            "additional": "You pull down a random thriller, reading a few lines of escapist dialogue before putting it back."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_worn_leather_sofa",
+                    "desc": "Deep two-seater leather sofa with cracked armrests and heavy stuffing.",
+                    "weight": 52.0,
+                    "actions": [
+                        {
+                            "action": "INSPECT",
+                            "additional": "A cracked brown leather sofa, creased from decades of tired researchers collapsing into it."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You sink into the deep, yielding cushions, resting for a few moments."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_dartboard",
+                    "desc": "Bristle dartboard mounted over a cork backer with six brass darts.",
+                    "weight": 5.0,
+                    "actions": [
+                        {
+                            "action": "INSPECT",
+                            "additional": "A regulation sisal dartboard peppered with puncture holes around the double ring."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You step back and throw three brass darts, scoring a tight cluster in the upper numbers."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_coffee_table",
+                    "desc": "Low pine coffee table stained with water rings and coffee stains.",
+                    "weight": 10.5,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You pick up the low coffee table."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "A solid pine table ringed with dried mug stains and surface gouges."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_deck_of_cards",
+                    "desc": "Plastic-coated playing card deck in a tattered cardboard box.",
+                    "weight": 0.1,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You pick up the deck of playing cards."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "A standard 52-card deck softened with age and thumb oil."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You cut and shuffle the cards with a smooth, sharp riffle."
+                        }
+                    ]
+                }
+            ],
+            "grid": [3, 7],
+            "doors": [-1, 1, 2, 1]
         },
         "1,1": {
             "id": "room_central_hub",
@@ -1216,201 +1169,433 @@
                     ]
                 }
             ],
-            "grid": [5,7]
+            "grid": [7, 4],
+            "doors": [1, 1, 2, 5]
         },
-        "1,2": {
-            "id": "room_radio_comms",
+        "2,1": {
+            "id": "room_electrical_workshop",
             "includes": [
                 {
-                    "id": "item_hf_transceiver",
-                    "desc": "High-frequency radio rig tuned to the international Antarctic emergency frequency.",
-                    "weight": 14.0,
-                    "actions": [
-                        {
-                            "action": "INSPECT",
-                            "additional": "A rack-mounted shortwave radio rig with backlit analog VFO meters and dual rotary filter dials."
-                        },
-                        {
-                            "action": "TURN_ON",
-                            "additional": "Vacuum tubes glow orange through the ventilation grille and the speaker fills with atmospheric hiss."
-                        },
-                        {
-                            "action": "TURN_OFF",
-                            "additional": "The tubes darken and the static roar fades to silence."
-                        },
-                        {
-                            "action": "USE",
-                            "condition": {
-                                "item_state": {
-                                    "item_id": "item_hf_transceiver",
-                                    "powered_on": true
-                                }
-                            },
-                            "additional": "You key the transmitter and broadcast Station Delta's callsign into the emergency band, but only howling static replies.",
-                            "failure_message": "The radio transceiver is powered down."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_epirb_beacon",
-                    "desc": "Emergency Position Indicating Radiobeacon transmitting on 406 MHz.",
-                    "weight": 1.3,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You pull the EPIRB distress beacon from its quick-release mounting."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "A buoyant yellow beacon with a coiled whip antenna and a manual activation lanyard."
-                        },
-                        {
-                            "action": "TURN_ON",
-                            "additional": "The beacon emits a sharp high-intensity strobe flash as it begins broadcasting the emergency homing signal."
-                        },
-                        {
-                            "action": "TURN_OFF",
-                            "additional": "You disarm the distress beacon; the flashing strobe ceases."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_signal_log",
-                    "desc": "Notepad containing encoded transmission frequencies and call signs for supply vessels.",
-                    "weight": 0.2,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You pick up the signal notepad."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "A spiral pad filled with frequency allocations, Morse abbreviations, and coastal station schedules."
-                        },
-                        {
-                            "action": "READ",
-                            "additional": "A hasty note reads: 'Amundsen Coast relay down. Use 8291 kHz USB for secondary traffic. All polar maritime channels experiencing auroral flutter.'"
-                        }
-                    ]
-                },
-                {
-                    "id": "item_headset",
-                    "desc": "Acoustic-isolating communication headset with an integrated boom microphone.",
+                    "id": "item_multimeter",
+                    "desc": "Digital multimeter calibrated for continuity, voltage, and resistance diagnostics.",
                     "weight": 0.4,
                     "actions": [
                         {
                             "action": "TAKE",
-                            "additional": "You pick up the communications headset."
+                            "additional": "You pocket the compact diagnostic multimeter."
                         },
                         {
                             "action": "DROP"
                         },
                         {
                             "action": "INSPECT",
-                            "additional": "Thick gel-filled earcups with a flexible noise-canceling boom mic and twin 1/4-inch audio jacks."
+                            "additional": "Ruggedized yellow casing with red and black probe leads wrapped neatly around the frame."
+                        },
+                        {
+                            "action": "TURN_ON",
+                            "additional": "The LCD panel illuminates with a high-pitched beep, displaying 0.00 V."
+                        },
+                        {
+                            "action": "TURN_OFF",
+                            "additional": "The digital screen powers down."
                         },
                         {
                             "action": "USE",
-                            "additional": "You place the headset over your ears, isolating the ambient hum of the facility."
+                            "additional": "You touch the probe leads together; the continuity buzzer sounds clear and sharp."
                         }
                     ]
                 },
                 {
-                    "id": "item_morse_key",
-                    "desc": "Heavy brass straight key unit connected as a backup telegraph interface.",
-                    "weight": 1.1,
+                    "id": "item_soldering_station",
+                    "desc": "Variable-temperature soldering iron with spool of lead-free rosin core solder.",
+                    "weight": 2.1,
                     "actions": [
                         {
                             "action": "TAKE",
-                            "additional": "You disconnect and take the heavy brass straight key."
+                            "additional": "You pack up the compact soldering station."
                         },
                         {
                             "action": "DROP"
                         },
                         {
                             "action": "INSPECT",
-                            "additional": "Polished solid brass lever mounted on a dark marble base with adjustable contact spacing."
+                            "additional": "Features a digital temperature readout, grounded iron cradle, and brass wire cleaning sponge."
+                        },
+                        {
+                            "action": "TURN_ON",
+                            "additional": "The ceramic heating element warms up rapidly, reaching operating temperature."
+                        },
+                        {
+                            "action": "TURN_OFF",
+                            "additional": "The heating indicator cuts off and the iron tip slowly cools down."
                         },
                         {
                             "action": "USE",
-                            "additional": "You tap the key, sounding clean telegraph pulses across the local sidetone monitor."
+                            "additional": "You tin the heated tip with rosin-core solder, releasing a thin wisp of acrid smoke."
                         }
                     ]
                 },
                 {
-                    "id": "item_swivel_chair",
-                    "desc": "Padded rolling desk chair with height adjustment lever.",
-                    "weight": 11.0,
+                    "id": "item_spare_fuses",
+                    "desc": "Assorted ceramic cartridge fuses for the primary power distribution panel.",
+                    "weight": 0.3,
                     "actions": [
                         {
                             "action": "TAKE",
-                            "additional": "You wheel the padded office chair behind you."
+                            "additional": "You take the package of ceramic fuses."
                         },
                         {
                             "action": "DROP"
                         },
                         {
                             "action": "INSPECT",
-                            "additional": "A black vinyl operator's chair with padded armrests and five smooth casters."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You sit down in front of the radio terminal."
+                            "additional": "Industrial sand-filled ceramic fuses rated for 15A, 30A, and 60A high-voltage circuits."
                         }
                     ]
                 },
                 {
-                    "id": "item_antenna_tuner",
-                    "desc": "Manual impedance-matching antenna tuning unit for variable radio bands.",
-                    "weight": 4.2,
+                    "id": "item_schematic_blueprints",
+                    "desc": "Laminated electrical blueprints mapping the station's backup generator wiring.",
+                    "weight": 0.2,
                     "actions": [
                         {
                             "action": "TAKE",
-                            "additional": "You pick up the portable antenna tuner."
+                            "additional": "You roll up the laminated schematic prints."
                         },
                         {
                             "action": "DROP"
                         },
                         {
                             "action": "INSPECT",
-                            "additional": "An aluminum chassis fitted with two large roller inductor dials and a cross-needle SWR meter."
+                            "additional": "Detailed circuit tracings mapping the conduit lines connecting the workshop to the communications array."
                         },
                         {
-                            "action": "USE",
-                            "additional": "You adjust the tuning capacitors until the reflected power drops to unity."
+                            "action": "READ",
+                            "additional": "A margin note in red grease pencil reads: 'Primary bus coupler trips under 12kW load. Emergency bypass routed through radio room console.'"
                         }
                     ]
                 },
                 {
-                    "id": "item_desk_pen",
-                    "desc": "Ballpoint pen tethered to the communication console by a metal bead chain.",
-                    "weight": 0.05,
+                    "id": "item_wire_strippers",
+                    "desc": "Hand tool designed for cutting and stripping high-gauge insulated copper wiring.",
+                    "weight": 0.3,
                     "actions": [
                         {
                             "action": "TAKE",
-                            "additional": "You snap the bead chain and take the pen."
+                            "additional": "You take the spring-loaded wire strippers."
                         },
                         {
                             "action": "DROP"
                         },
                         {
                             "action": "INSPECT",
-                            "additional": "A pressurized all-weather ballpoint pen designed to write in sub-zero cold."
+                            "additional": "Precision hardened blades with gauge markings from 10 to 22 AWG."
                         },
                         {
                             "action": "USE",
-                            "additional": "You test the pen on a scrap of paper; the black ink flows cleanly."
+                            "additional": "You squeeze the cushioned handles to strip away a section of outer insulation."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_oscilloscope",
+                    "desc": "Dual-channel benchtop digital storage oscilloscope for signal analysis.",
+                    "weight": 4.8,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You haul the benchtop oscilloscope by its integrated carry handle."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "Dual-channel scope with dual BNC ports, trigger controls, and a calibrated reticle display."
+                        },
+                        {
+                            "action": "TURN_ON",
+                            "additional": "The screen flashes green, settling into a steady horizontal sweep trace."
+                        },
+                        {
+                            "action": "TURN_OFF",
+                            "additional": "The electron sweep collapses to a pinpoint and vanishes."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_anti_static_mat",
+                    "desc": "Grounded conductive rubber mat lining the primary electronics work surface.",
+                    "weight": 1.5,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You unclip the grounding terminal and roll up the rubber mat."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "A two-layer static dissipative rubber mat fitted with a snap-on grounding cord."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_component_organizer",
+                    "desc": "Plastic modular drawer cabinet filled with resistors, capacitors, and diodes.",
+                    "weight": 3.0,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You pick up the component drawer organizer."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "A stack of translucent plastic drawers categorized by electronic component values."
+                        },
+                        {
+                            "action": "OPEN",
+                            "additional": "You slide open several drawers, exposing ceramic capacitors, tantalum beads, and power resistors."
+                        },
+                        {
+                            "action": "CLOSE",
+                            "additional": "You push the component drawers back into the frame."
+                        },
+                        {
+                            "action": "HIDE",
+                            "additional": "You pull the lowest drawers out just enough to fold yourself into the frame."
                         }
                     ]
                 }
             ],
-            "grid": [2,5]
+            "grid": [4, 5],
+            "doors": [2, -1, 1, 3]
+        },
+        "3,1": {
+            "id": "room_heat_engine",
+            "includes": [
+                {
+                    "id": "item_heat_engine",
+                    "desc": "Primary heating engine that circulates hot water throughout Station Delta.",
+                    "weight": 850.0,
+                    "actions": [
+                        {
+                            "action": "INSPECT",
+                            "additional": "Heavy cast-iron boiler casing. Condensation runs down the manifold pipes feeding the station's radiator network."
+                        },
+                        {
+                            "action": "TURN_ON",
+                            "condition": {
+                                "item_state": {
+                                    "item_id": "item_heat_engine",
+                                    "functional": true
+                                }
+                            },
+                            "additional": "The burner injectors fire with a hollow roar, sending pressurized hot water surging through the floor conduits.",
+                            "failure_message": "The engine starter shudders and cuts out; internal mechanical damage prevents ignition."
+                        },
+                        {
+                            "action": "TURN_OFF",
+                            "additional": "The combustion flame cuts out and the rumble fades, leaving the pipes to tick as they cool."
+                        },
+                        {
+                            "action": "FIX",
+                            "condition": {
+                                "any": [
+                                    {
+                                        "carries": {
+                                            "actor": "maya",
+                                            "item_id": "item_wrench"
+                                        }
+                                    },
+                                    {
+                                        "carries": {
+                                            "actor": "elias",
+                                            "item_id": "item_wrench"
+                                        }
+                                    }
+                                ]
+                            },
+                            "additional": "You seat the manifold gasket, torque down the flange bolts, and clear the airlock from the fuel lines.",
+                            "failure_message": "You cannot service the high-pressure fittings bare-handed; you need the wrench."
+                        },
+                        {
+                            "action": "SABOTAGE",
+                            "condition": {
+                                "any": [
+                                    {
+                                        "carries": {
+                                            "actor": "maya",
+                                            "item_id": "item_wrench"
+                                        }
+                                    },
+                                    {
+                                        "carries": {
+                                            "actor": "elias",
+                                            "item_id": "item_wrench"
+                                        }
+                                    }
+                                ]
+                            },
+                            "additional": "You crack open the primary glycol return line, venting coolant vapor and tripping the emergency pressure cutoffs.",
+                            "failure_message": "The reinforced valves are seized tight; you need a tool to force them open."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_wrench",
+                    "desc": "Heavy steel adjustable wrench suitable for pipe fittings and engine maintenance.",
+                    "weight": 1.8,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "The cold steel tool carries substantial heft."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "A 15-inch drop-forged adjustable wrench with knurled adjustment threads and minor surface rust."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You spin the adjustment thumbwheel, aligning the hardened jaws."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_engine_oil",
+                    "desc": "Low-viscosity synthetic lubricant resistant to extreme freezing temperatures.",
+                    "weight": 4.5,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You lift the four-liter steel jug of synthetic lubricant."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "A sealed canister labeled 'Arctic Grade Synthetic Lubricant - Pour Point -65C'."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You unseal the spout and pour a measure of golden fluid into the reservoir port."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_replacement_valves",
+                    "desc": "Set of brass pressure valves matching the central boiler manifold.",
+                    "weight": 3.2,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You collect the heavy brass valve set."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "Machined brass one-way check valves wrapped in protective anti-corrosion grease paper."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_steel_workbench",
+                    "desc": "Heavy bolted workbench with a cast-iron mechanic's vise mounted to the corner.",
+                    "weight": 75.0,
+                    "actions": [
+                        {
+                            "action": "INSPECT",
+                            "additional": "Bolted to the structural steel floor beams. Its scarred tabletop is coated in dried cutting fluid and metal filings."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You tighten the heavy iron vise, clamping down its serrated jaws."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_grease_rag",
+                    "desc": "Oily cotton rag used for wiping down fuel linkages and engine casings.",
+                    "weight": 0.1,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You pick up the blackened cloth."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "Thick cotton weave saturated with black synthetic hydrocarbon grease."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You wipe grime and oily residue from your hands."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_pressure_gauge",
+                    "desc": "Analog dial pressure gauge with threaded brass coupling.",
+                    "weight": 0.6,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You pick up the glass-faced dial gauge."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "Dual-scale dial calibrated from 0 to 10 bar. A red hazard stripe marks anything above 6.5 bar."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_metal_toolbox",
+                    "desc": "Dented steel carrying box containing hex keys, pliers, and screwdrivers.",
+                    "weight": 12.0,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You lift the rattling toolbox by its wire handle."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "Stenciled lettering reads: 'STATION DELTA - MECHANICAL MAINTENANCE'."
+                        },
+                        {
+                            "action": "OPEN",
+                            "additional": "The latches spring open. Inside, rows of wrenches, drivers, and pliers lie nested in fitted foam."
+                        },
+                        {
+                            "action": "CLOSE",
+                            "additional": "You drop the steel lid shut and snap the twin hasps down."
+                        },
+                        {
+                            "action": "HIDE",
+                            "additional": "You wedge yourself into the toolbox's shadow and ease the lid down to a crack."
+                        }
+                    ]
+                }
+            ],
+            "grid": [4, 8],
+            "doors": [3, -1, -1, 2]
         },
         "0,2": {
             "id": "room_infirmary",
@@ -1623,9 +1808,10 @@
                     ]
                 }
             ],
-            "grid": [5,6]
+            "grid": [3,3],
+            "doors": [-1, -1, 1, 1]
         },
-        "-1,0": {
+        "1,2": {
             "id": "room_crew_bunks",
             "includes": [
                 {
@@ -1822,9 +2008,204 @@
                     ]
                 }
             ],
-            "grid": [6,6]
+            "grid": [6,4]
         },
-        "-1,1": {
+        "2,2": {
+            "id": "room_radio_comms",
+            "includes": [
+                {
+                    "id": "item_hf_transceiver",
+                    "desc": "High-frequency radio rig tuned to the international Antarctic emergency frequency.",
+                    "weight": 14.0,
+                    "actions": [
+                        {
+                            "action": "INSPECT",
+                            "additional": "A rack-mounted shortwave radio rig with backlit analog VFO meters and dual rotary filter dials."
+                        },
+                        {
+                            "action": "TURN_ON",
+                            "additional": "Vacuum tubes glow orange through the ventilation grille and the speaker fills with atmospheric hiss."
+                        },
+                        {
+                            "action": "TURN_OFF",
+                            "additional": "The tubes darken and the static roar fades to silence."
+                        },
+                        {
+                            "action": "USE",
+                            "condition": {
+                                "item_state": {
+                                    "item_id": "item_hf_transceiver",
+                                    "powered_on": true
+                                }
+                            },
+                            "additional": "You key the transmitter and broadcast Station Delta's callsign into the emergency band, but only howling static replies.",
+                            "failure_message": "The radio transceiver is powered down."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_epirb_beacon",
+                    "desc": "Emergency Position Indicating Radiobeacon transmitting on 406 MHz.",
+                    "weight": 1.3,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You pull the EPIRB distress beacon from its quick-release mounting."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "A buoyant yellow beacon with a coiled whip antenna and a manual activation lanyard."
+                        },
+                        {
+                            "action": "TURN_ON",
+                            "additional": "The beacon emits a sharp high-intensity strobe flash as it begins broadcasting the emergency homing signal."
+                        },
+                        {
+                            "action": "TURN_OFF",
+                            "additional": "You disarm the distress beacon; the flashing strobe ceases."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_signal_log",
+                    "desc": "Notepad containing encoded transmission frequencies and call signs for supply vessels.",
+                    "weight": 0.2,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You pick up the signal notepad."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "A spiral pad filled with frequency allocations, Morse abbreviations, and coastal station schedules."
+                        },
+                        {
+                            "action": "READ",
+                            "additional": "A hasty note reads: 'Amundsen Coast relay down. Use 8291 kHz USB for secondary traffic. All polar maritime channels experiencing auroral flutter.'"
+                        }
+                    ]
+                },
+                {
+                    "id": "item_headset",
+                    "desc": "Acoustic-isolating communication headset with an integrated boom microphone.",
+                    "weight": 0.4,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You pick up the communications headset."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "Thick gel-filled earcups with a flexible noise-canceling boom mic and twin 1/4-inch audio jacks."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You place the headset over your ears, isolating the ambient hum of the facility."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_morse_key",
+                    "desc": "Heavy brass straight key unit connected as a backup telegraph interface.",
+                    "weight": 1.1,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You disconnect and take the heavy brass straight key."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "Polished solid brass lever mounted on a dark marble base with adjustable contact spacing."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You tap the key, sounding clean telegraph pulses across the local sidetone monitor."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_swivel_chair",
+                    "desc": "Padded rolling desk chair with height adjustment lever.",
+                    "weight": 11.0,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You wheel the padded office chair behind you."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "A black vinyl operator's chair with padded armrests and five smooth casters."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You sit down in front of the radio terminal."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_antenna_tuner",
+                    "desc": "Manual impedance-matching antenna tuning unit for variable radio bands.",
+                    "weight": 4.2,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You pick up the portable antenna tuner."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "An aluminum chassis fitted with two large roller inductor dials and a cross-needle SWR meter."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You adjust the tuning capacitors until the reflected power drops to unity."
+                        }
+                    ]
+                },
+                {
+                    "id": "item_desk_pen",
+                    "desc": "Ballpoint pen tethered to the communication console by a metal bead chain.",
+                    "weight": 0.05,
+                    "actions": [
+                        {
+                            "action": "TAKE",
+                            "additional": "You snap the bead chain and take the pen."
+                        },
+                        {
+                            "action": "DROP"
+                        },
+                        {
+                            "action": "INSPECT",
+                            "additional": "A pressurized all-weather ballpoint pen designed to write in sub-zero cold."
+                        },
+                        {
+                            "action": "USE",
+                            "additional": "You test the pen on a scrap of paper; the black ink flows cleanly."
+                        }
+                    ]
+                }
+            ],
+            "grid": [4, 3],
+            "doors": [1, -1, -1, 1]
+        },
+        "1,3": {
             "id": "room_mess_hall_galley",
             "includes": [
                 {
@@ -2048,378 +2429,8 @@
                     ]
                 }
             ],
-            "grid": [6,4]
-        },
-        "-1,2": {
-            "id": "room_recreation_lounge",
-            "includes": [
-                {
-                    "id": "item_board_games",
-                    "desc": "Worn cardboard boxes containing classic strategy games and card decks.",
-                    "weight": 2.2,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You pick up the stack of worn game boxes."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "Cardboard boxes of Scrabble, Risk, and chess, their corners reinforced with duct tape."
-                        },
-                        {
-                            "action": "OPEN",
-                            "additional": "You open a box, revealing weathered wooden tokens and dice."
-                        },
-                        {
-                            "action": "CLOSE",
-                            "additional": "You replace the game box lid."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You arrange the pieces on the board, contemplating a solitary game of chess."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_film_projector",
-                    "desc": "16mm film reel projector next to a metal rack of archived documentary reels.",
-                    "weight": 11.5,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You lift the heavy 16mm projector by its top handle."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "A Bell & Howell 16mm projector loaded with a documentary reel labeled 'Antarctic Survey 1978'."
-                        },
-                        {
-                            "action": "TURN_ON",
-                            "additional": "The cooling fan whirs, the projection lamp glows, and the film gate begins its rhythmic clicking."
-                        },
-                        {
-                            "action": "TURN_OFF",
-                            "additional": "The projector lamp goes out and the reels spin down to a stop."
-                        },
-                        {
-                            "action": "USE",
-                            "condition": {
-                                "item_state": {
-                                    "item_id": "item_film_projector",
-                                    "powered_on": true
-                                }
-                            },
-                            "additional": "Flickering black-and-white footage of tractor traverses and surveyor tents plays across the far wall.",
-                            "failure_message": "The projector is turned off."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_acoustic_guitar",
-                    "desc": "Steel-string guitar with two replacement strings stored in the body cavity.",
-                    "weight": 2.1,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You pick up the acoustic guitar by its spruce neck."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "A dreadnought acoustic with hairline lacquer cracks from the severe dry cold."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You strum an open chord; the warm tone resonates softly against the metal walls."
-                        },
-                        {
-                            "action": "PLAY",
-                            "additional": "The weathered strings sing under your fingers, the dry cold air carrying the notes down the corridor."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_paperback_library",
-                    "desc": "Bookshelf stacked with historical non-fiction, paperbacks, and polar survey texts.",
-                    "weight": 45.0,
-                    "actions": [
-                        {
-                            "action": "INSPECT",
-                            "additional": "Shelves stuffed with dog-eared science fiction paperbacks, thriller novels, and glacial geology references."
-                        },
-                        {
-                            "action": "READ",
-                            "additional": "You pull down a random thriller, reading a few lines of escapist dialogue before putting it back."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_worn_leather_sofa",
-                    "desc": "Deep two-seater leather sofa with cracked armrests and heavy stuffing.",
-                    "weight": 52.0,
-                    "actions": [
-                        {
-                            "action": "INSPECT",
-                            "additional": "A cracked brown leather sofa, creased from decades of tired researchers collapsing into it."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You sink into the deep, yielding cushions, resting for a few moments."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_dartboard",
-                    "desc": "Bristle dartboard mounted over a cork backer with six brass darts.",
-                    "weight": 5.0,
-                    "actions": [
-                        {
-                            "action": "INSPECT",
-                            "additional": "A regulation sisal dartboard peppered with puncture holes around the double ring."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You step back and throw three brass darts, scoring a tight cluster in the upper numbers."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_coffee_table",
-                    "desc": "Low pine coffee table stained with water rings and coffee stains.",
-                    "weight": 10.5,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You pick up the low coffee table."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "A solid pine table ringed with dried mug stains and surface gouges."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_deck_of_cards",
-                    "desc": "Plastic-coated playing card deck in a tattered cardboard box.",
-                    "weight": 0.1,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You pick up the deck of playing cards."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "A standard 52-card deck softened with age and thumb oil."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You cut and shuffle the cards with a smooth, sharp riffle."
-                        }
-                    ]
-                }
-            ],
-            "grid": [3,3]
-        },
-        "0,-1": {
-            "id": "room_airlock_staging",
-            "includes": [
-                {
-                    "id": "item_snowshoes",
-                    "desc": "Pair of lightweight aluminum snowshoes fitted with steel crampon cleats.",
-                    "weight": 2.2,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You take the snowshoes down from their wall rack."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "Lightweight aircraft aluminum frames with cold-resistant polyurethane decking and jagged steel toe crampons."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You cinch the binding straps securely across your boots."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_safety_tether",
-                    "desc": "Fifty-meter braided static rope with dual carabiners for whiteout navigation.",
-                    "weight": 4.8,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You sling the coil of static lifeline over your shoulder."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "An 11mm fluorescent orange static line terminated with heavy-duty screw-gate carabiners."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You clip the screw-lock carabiner to your safety harness ring."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_flare_gun",
-                    "desc": "Single-shot 25mm signaling pistol alongside three high-intensity red flares.",
-                    "weight": 1.4,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You pick up the bright orange signaling launcher."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "A corrosion-proof polymer flare gun stamped '12-GAUGE / 25MM EMERGENCY ONLY'."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You cock the hammer and fire; a crimson magnesium star screams upward, lighting the blizzard with a red glare."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_boot_rack",
-                    "desc": "Heated metal boot drying rack running against the interior wall.",
-                    "weight": 15.0,
-                    "actions": [
-                        {
-                            "action": "INSPECT",
-                            "additional": "A welded tubular manifold running warm air directly into overturned polar mukluks."
-                        },
-                        {
-                            "action": "TURN_ON",
-                            "additional": "Warm air begins whistling softly through the drying nozzles."
-                        },
-                        {
-                            "action": "TURN_OFF",
-                            "additional": "The warm air blower cuts out."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_ice_axes",
-                    "desc": "Pair of straight-shaft mountaineering ice axes with forged steel picks.",
-                    "weight": 1.3,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You take the mountaineering ice axes."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "Straight anodized shafts with forged chromoly steel picks and reverse curved adzes."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You plant the pick into hard-packed ice; the steel bites deep and holds firm."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_snow_goggles",
-                    "desc": "Polarized snow goggles with dark lenses to prevent whiteout eye damage.",
-                    "weight": 0.2,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You pocket the polarized snow goggles."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "Dual-pane thermal lenses with gold mirror coating and foam seal gaskets to prevent freeze-up."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You pull the elastic strap over your head, cutting the blinding whiteout glare."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_avalanche_shovel",
-                    "desc": "Collapsible aluminum snow shovel with an ergonomic T-grip handle.",
-                    "weight": 0.8,
-                    "actions": [
-                        {
-                            "action": "TAKE",
-                            "additional": "You grab the collapsible aluminum shovel."
-                        },
-                        {
-                            "action": "DROP"
-                        },
-                        {
-                            "action": "INSPECT",
-                            "additional": "Anodized aluminum blade with a telescoping shaft locked by dual spring-pins."
-                        },
-                        {
-                            "action": "USE",
-                            "additional": "You extend the telescoping shaft and shovel away dense wind-packed snow."
-                        }
-                    ]
-                },
-                {
-                    "id": "item_bulkhead_door",
-                    "desc": "Reinforced airtight steel hatch fitted with a rotating wheel locking mechanism.",
-                    "weight": 180.0,
-                    "actions": [
-                        {
-                            "action": "INSPECT",
-                            "additional": "A blast-rated marine hatch fitted with an eight-point dogging wheel and thick silicone gasket seals."
-                        },
-                        {
-                            "action": "OPEN",
-                            "condition": {
-                                "item_state": {
-                                    "item_id": "item_bulkhead_door",
-                                    "locked": false
-                                }
-                            },
-                            "additional": "You shove the heavy door open; freezing air and screaming blizzard gusts roar into the airlock.",
-                            "failure_message": "The hatch is dogged shut; the rotating lock wheel holds it sealed."
-                        },
-                        {
-                            "action": "CLOSE",
-                            "additional": "You haul the steel hatch inward against the wind until it slams into the rubber seals."
-                        },
-                        {
-                            "action": "UNLOCK",
-                            "additional": "You haul on the center wheel, levering the heavy locking pins back out of their sockets."
-                        }
-                    ]
-                }
-            ],
-            "grid": [2,4]
+            "grid": [6,3],
+            "doors": [-1, -1, -1, 3]
         }
     }
 }
