@@ -27,7 +27,7 @@ void CarveRoom(Room r, int id) {
     }
 }
 
-void GenerateEdgesAndDoors(Room rooms[], int roomCount) {
+void GenerateWalls(void) {
     for (int y = 0; y <= GRID_ROWS; y++) {
         for (int x = 0; x < GRID_COLS; x++) {
             int top = (y > 0) ? grid[y - 1][x] : 0;
@@ -43,32 +43,91 @@ void GenerateEdgesAndDoors(Room rooms[], int roomCount) {
             if (left != right) vEdges[y][x] = EDGE_WALL;
         }
     }
+}
 
-    for (int a = 0; a < roomCount; a++) {
-        for (int b = a + 1; b < roomCount; b++) {
-            int idA = a + 1;
-            int idB = b + 1;
-            bool doorCreated = false;
+typedef struct {
+    int axis; /* 0 = horizontal edge (hEdges), 1 = vertical edge (vEdges) */
+    int row;
+    int col;
+    int room; /* 1-based room id */
+} DoorClaim;
 
-            for (int y = 0; y <= GRID_ROWS && !doorCreated; y++) {
-                for (int x = 0; x < GRID_COLS && !doorCreated; x++) {
-                    int top = (y > 0) ? grid[y - 1][x] : 0;
-                    int bot = (y < GRID_ROWS) ? grid[y][x] : 0;
-                    if ((top == idA && bot == idB) || (top == idB && bot == idA)) {
-                        hEdges[y][x] = EDGE_DOOR;
-                        doorCreated = true;
-                    }
-                }
+static bool CellIsRoom(int x, int y) {
+    return x >= 0 && x < GRID_COLS && y >= 0 && y < GRID_ROWS &&
+           grid[y][x] != 0;
+}
+
+static void AddClaim(DoorClaim *claims, int *count, int axis, int row, int col,
+                     int room) {
+    if (*count >= MAX_ROOMS * 4) return;
+    claims[*count].axis = axis;
+    claims[*count].row = row;
+    claims[*count].col = col;
+    claims[*count].room = room;
+    (*count)++;
+}
+
+/* Turn the hand-drawn door distances into EDGE_DOOR openings. An opening is
+   only punched where two different rooms claim the *same* edge cell, so a
+   mismatched pair (crew_bunks/radio_comms) stays a wall. */
+void AddDoors(Room rooms[], int roomCount) {
+    DoorClaim claims[MAX_ROOMS * 4];
+    int claimCount = 0;
+
+    for (int i = 0; i < roomCount; i++) {
+        Room *r = &rooms[i];
+        int id = i + 1;
+
+        int top = r->doors[1]; /* hEdges[r->y][r->x + d] */
+        if (top >= 0) {
+            int col = r->x + top;
+            if (col >= 0 && col < GRID_COLS && r->y >= 0 &&
+                CellIsRoom(col, r->y - 1) && CellIsRoom(col, r->y)) {
+                AddClaim(claims, &claimCount, 0, r->y, col, id);
             }
+        }
 
-            for (int y = 0; y < GRID_ROWS && !doorCreated; y++) {
-                for (int x = 0; x <= GRID_COLS && !doorCreated; x++) {
-                    int left = (x > 0) ? grid[y][x - 1] : 0;
-                    int right = (x < GRID_COLS) ? grid[y][x] : 0;
-                    if ((left == idA && right == idB) || (left == idB && right == idA)) {
-                        vEdges[y][x] = EDGE_DOOR;
-                        doorCreated = true;
-                    }
+        int bottom = r->doors[3]; /* hEdges[r->y+r->h][r->x+r->w-1-d] */
+        if (bottom >= 0) {
+            int col = r->x + r->w - 1 - bottom;
+            int row = r->y + r->h;
+            if (col >= 0 && col < GRID_COLS && row > 0 && row <= GRID_ROWS &&
+                CellIsRoom(col, row - 1) && CellIsRoom(col, row)) {
+                AddClaim(claims, &claimCount, 0, row, col, id);
+            }
+        }
+
+        int left = r->doors[0]; /* vEdges[r->y+r->h-1-d][r->x] */
+        if (left >= 0) {
+            int row = r->y + r->h - 1 - left;
+            int col = r->x;
+            if (row >= 0 && row < GRID_ROWS && col > 0 && col <= GRID_COLS &&
+                CellIsRoom(col - 1, row) && CellIsRoom(col, row)) {
+                AddClaim(claims, &claimCount, 1, row, col, id);
+            }
+        }
+
+        int right = r->doors[2]; /* vEdges[r->y+d][r->x+r->w] */
+        if (right >= 0) {
+            int row = r->y + right;
+            int col = r->x + r->w;
+            if (row >= 0 && row < GRID_ROWS && col > 0 && col <= GRID_COLS &&
+                CellIsRoom(col - 1, row) && CellIsRoom(col, row)) {
+                AddClaim(claims, &claimCount, 1, row, col, id);
+            }
+        }
+    }
+
+    for (int a = 0; a < claimCount; a++) {
+        for (int b = a + 1; b < claimCount; b++) {
+            if (claims[a].axis == claims[b].axis &&
+                claims[a].row == claims[b].row &&
+                claims[a].col == claims[b].col &&
+                claims[a].room != claims[b].room) {
+                if (claims[a].axis == 0) {
+                    hEdges[claims[a].row][claims[a].col] = EDGE_DOOR;
+                } else {
+                    vEdges[claims[a].row][claims[a].col] = EDGE_DOOR;
                 }
             }
         }

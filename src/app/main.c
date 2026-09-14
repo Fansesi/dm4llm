@@ -17,29 +17,14 @@ int main(void) {
     InitWindow(screenWidth, screenHeight, "Game");
     SetTargetFPS(60);
 
-    Room rooms[] = {
-        { 6, 4, 5, 6, "room_heat_engine" },
-        { 6, 10, 5, 7, "room_electrical_workshop" },
-        { 11, 4, 5, 6, "room_meteorology_lab" },
-        { 16, 4, 4, 6, "room_ice_core_archive" },
-        { 16, 10, 4, 7, "room_biology_lab" },
-        { 11, 10, 5, 7, "room_central_hub" },
-        { 11, 17, 5, 6, "room_radio_comms" },
-        { 6, 17, 5, 6, "room_infirmary" },
-        { 0, 4, 6, 6, "room_crew_bunks" },
-        { 0, 10, 6, 7, "room_mess_hall_galley" },
-        { 0, 17, 6, 6, "room_recreation_lounge" },
-        { 6, 0, 5, 4, "room_airlock_staging" },
-    };
-    int roomCount = sizeof(rooms) / sizeof(rooms[0]);
-
-    for (int i = 0; i < roomCount; i++) CarveRoom(rooms[i], i + 1);
-    GenerateEdgesAndDoors(rooms, roomCount);
-    BuildCollisionGeometry();
+    Map map = { 0 };
+    Room rooms[MAX_ROOMS];
+    int roomCount = 0;
+    bool map_ready = false;
 
     ProceduralCharacter actor = {
-        .position = { 3.5f * CELL_SIZE, 0.0f, 3.0f * CELL_SIZE },
-        .targetPosition = { 3.5f * CELL_SIZE, 0.0f, 3.0f * CELL_SIZE },
+        .position = { 0 },
+        .targetPosition = { 0 },
         .hasTarget = false,
         .currentYaw = 0.0f,
         .targetYaw = 0.0f,
@@ -61,6 +46,30 @@ int main(void) {
 
     while (!WindowShouldClose()) {
         float dt = GetFrameTime();
+
+        // 0. Load the map from shared memory once Python has written it.
+        if (!map_ready && ReadMapData(&map)) {
+            roomCount = map.room_count;
+            if (roomCount > MAX_ROOMS) roomCount = MAX_ROOMS;
+
+            for (int i = 0; i < roomCount; i++) {
+                rooms[i] = map.rooms[i];
+                CarveRoom(rooms[i], i + 1);
+            }
+            GenerateWalls();
+            AddDoors(rooms, roomCount);
+            BuildCollisionGeometry();
+
+            if (roomCount > 0) {
+                actor.position = (Vector3){
+                    (rooms[0].x + rooms[0].w / 2.0f) * CELL_SIZE,
+                    0.0f,
+                    (rooms[0].y + rooms[0].h / 2.0f) * CELL_SIZE
+                };
+                actor.targetPosition = actor.position;
+            }
+            map_ready = true;
+        }
 
         // 1. WASD Camera Panning
         Vector3 camPan = { 0 };
@@ -134,7 +143,7 @@ int main(void) {
                 int id = grid[y][x];
                 if (id > 0) {
                     Vector3 floorPos = { (x + 0.5f) * CELL_SIZE, -0.05f, (y + 0.5f) * CELL_SIZE };
-                    DrawCube(floorPos, CELL_SIZE, 0.1f, CELL_SIZE, (Color) {1.0, 1.0, 1.0, 1.0});
+                    DrawCube(floorPos, CELL_SIZE, 0.1f, CELL_SIZE, (Color) {240.0, 240.0, 240.0, 255.0});
                     DrawCubeWires(floorPos, CELL_SIZE, 0.1f, CELL_SIZE, (Color){ 0, 0, 0, 30 });
                 }
             }
@@ -176,11 +185,18 @@ int main(void) {
             );
         }
 
-        DrawProceduralCharacter(&actor);
+        if (map_ready) {
+            DrawProceduralCharacter(&actor);
+        }
 
         EndMode3D();
 
         DrawText("WASD: Pan Camera | Left Click: Set AI Target", 20, 20, 18, RAYWHITE);
+        if (map_ready) {
+            DrawText(TextFormat("Rooms: %d", roomCount), 20, 44, 18, RAYWHITE);
+        } else {
+            DrawText("Waiting for map_shm...", 20, 44, 18, YELLOW);
+        }
         DrawFPS(screenWidth - 90, 20);
 
         EndDrawing();
