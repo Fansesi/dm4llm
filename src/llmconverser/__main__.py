@@ -1,7 +1,7 @@
 from loguru import logger
 
 from llmconverser.actor import create_actors
-from llmconverser.bridge import (  # noqa
+from llmconverser.bridge import (
     create_actor_state_shm,
     initialize_app,
     update_app,
@@ -46,7 +46,6 @@ def setup_scenario(dm):
     """Seed the initial world state and assign the example objectives."""
     # The heating is failing when the scenario starts, so fixing it is real work.
     dm.item_state("item_heat_engine").functional = False
-
     dm.assign_todo(
         Todo(
             id="fix-heat-engine",
@@ -140,17 +139,19 @@ def main():
     dm.register_actor(elias)
     setup_scenario(dm)
 
-    # Renderer initialization
-    # initialize_app(map_)
-    # maya_state_shm = create_actor_state_shm(maya)
-    # elias_state_shm = create_actor_state_shm(elias)
+    # Renderer initialization: one state block per registered actor.
+    initialize_app(map_, dm.actors.values())
+    actor_state_shms = {
+        name: create_actor_state_shm(actor, dm)
+        for name, actor in dm.actors.items()
+    }
 
     # Main gameplay loop
     # NOTE(burak): this is not extensible on purpose. Write abstractions later.
     while True:
         try:
             logger.game(f"################ ROUND {dm.round}")
-            # play_turn(dm, maya)
+            play_turn(dm, maya)
             play_turn(dm, elias)
 
             if dm.round % 5 == 4:
@@ -166,8 +167,8 @@ def main():
                 )
                 break
 
-            # update_app(shm=maya_state_shm, dm=dm, actor=maya)
-            # update_app(shm=elias_state_shm, dm=dm, actor=elias)
+            for name, state_shm in actor_state_shms.items():
+                update_app(shm=state_shm, dm=dm, actor=dm.actors[name])
 
         except KeyboardInterrupt:
             logger.game("Game ends.")

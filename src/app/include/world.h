@@ -7,7 +7,7 @@
 
 #define GRID_COLS 20
 #define GRID_ROWS 20
-#define CELL_SIZE 2.5f
+#define CELL_SIZE 2.0f
 #define WALL_HEIGHT 3.0f
 #define WALL_THICK 0.25f
 #define MAX_COLLIDERS 512

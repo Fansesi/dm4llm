@@ -11,26 +11,61 @@
 #define CAMERA_PAN_SPEED 10.0f
 
 
-int main(void) {
+/* Ease a character toward its target cell. Coarse room moves are long jumps,
+   so we travel in a straight line rather than sliding along walls. */
+static void UpdateCharacter(ProceduralCharacter *character, float dt) {
+    if (!character->hasTarget) {
+        character->isMoving = false;
+        character->walkCycle = Lerp(character->walkCycle, 0.0f, 10.0f * dt);
+        character->currentYaw = Lerp(character->currentYaw, character->targetYaw, 14.0f * dt);
+        return;
+    }
+
+    Vector3 diff = Vector3Subtract(character->targetPosition, character->position);
+    diff.y = 0.0f;
+    float dist = Vector3Length(diff);
+
+    if (dist > 0.05f) {
+        Vector3 dir = Vector3Scale(diff, 1.0f / dist);
+        Vector3 step = Vector3Scale(dir, PLAYER_SPEED * dt);
+        if (Vector3Length(step) > dist) step = diff;
+
+        character->position = Vector3Add(character->position, step);
+        character->targetYaw = atan2f(dir.x, dir.z) * RAD2DEG;
+        character->isMoving = true;
+        character->walkCycle += dt * (PLAYER_SPEED * 2.2f);
+        if (character->walkCycle > 2.0f * PI) character->walkCycle -= 2.0f * PI;
+    } else {
+        character->position = character->targetPosition;
+        character->isMoving = false;
+        character->hasTarget = false;
+        character->walkCycle = Lerp(character->walkCycle, 0.0f, 10.0f * dt);
+    }
+    character->currentYaw = Lerp(character->currentYaw, character->targetYaw, 14.0f * dt);
+}
+
+
+int main(int argc, char **argv) {
     const int screenWidth = 1280;
     const int screenHeight = 720;
     InitWindow(screenWidth, screenHeight, "Game");
     SetTargetFPS(60);
+
+    /* Each argv entry is an actor's shared-memory block name (see bridge.py). */
+    const char *actorNames[MAX_ACTORS];
+    int actorCount = 0;
+    for (int i = 1; i < argc && actorCount < MAX_ACTORS; i++) {
+        actorNames[actorCount++] = argv[i];
+    }
 
     Map map = { 0 };
     Room rooms[MAX_ROOMS];
     int roomCount = 0;
     bool map_ready = false;
 
-    ProceduralCharacter actor = {
-        .position = { 0 },
-        .targetPosition = { 0 },
-        .hasTarget = false,
-        .currentYaw = 0.0f,
-        .targetYaw = 0.0f,
-        .walkCycle = 0.0f,
-        .isMoving = false
-    };
+    ActorData actorStates[MAX_ACTORS] = { 0 };
+    ProceduralCharacter characters[MAX_ACTORS] = { 0 };
+    bool actorSeen[MAX_ACTORS] = { 0 };
 
     // Camera initial setup (independent of actor)
     Camera3D camera = { 0 };
@@ -59,15 +94,6 @@ int main(void) {
             GenerateWalls();
             AddDoors(rooms, roomCount);
             BuildCollisionGeometry();
-
-            if (roomCount > 0) {
-                actor.position = (Vector3){
-                    (rooms[0].x + rooms[0].w / 2.0f) * CELL_SIZE,
-                    0.0f,
-                    (rooms[0].y + rooms[0].h / 2.0f) * CELL_SIZE
-                };
-                actor.targetPosition = actor.position;
-            }
             map_ready = true;
         }
 
@@ -85,51 +111,27 @@ int main(void) {
             camera.target = Vector3Add(camera.target, camDelta);
         }
 
-        // 2. Mouse Raycast to Ground Plane (Y = 0)
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            Ray ray = GetMouseRay(GetMousePosition(), camera);
+        // 2. Actors: pull the latest state, then walk toward the target cell.
+        for (int i = 0; i < actorCount; i++) {
+            ActorData latest;
+            if (ReadActorData(&latest, actorNames[i])) {
+                Vector3 cell = {
+                    (latest.grid_loc[0] + 0.5f) * CELL_SIZE, 0.0f,
+                    (latest.grid_loc[1] + 0.5f) * CELL_SIZE
+                };
+                actorStates[i] = latest;
+                characters[i].targetPosition = cell;
 
-            // Plane intersection: ray.position.y + t * ray.direction.y = 0
-            if (fabsf(ray.direction.y) > 0.0001f) {
-                float t = -ray.position.y / ray.direction.y;
-                if (t >= 0.0f) {
-                    Vector3 groundHit = Vector3Add(ray.position, Vector3Scale(ray.direction, t));
-                    actor.targetPosition = (Vector3){ groundHit.x, 0.0f, groundHit.z };
-                    actor.hasTarget = true;
+                if (!actorSeen[i]) {
+                    // First state: appear exactly where Python put the actor.
+                    characters[i].position = cell;
+                    actorSeen[i] = true;
+                } else {
+                    characters[i].hasTarget = true;
                 }
             }
+            UpdateCharacter(&characters[i], dt);
         }
-
-        // 3. Autonomous Character Navigation
-        if (actor.hasTarget) {
-            Vector3 diff = Vector3Subtract(actor.targetPosition, actor.position);
-            diff.y = 0.0f;
-            float dist = Vector3Length(diff);
-
-            if (dist > 0.12f) {
-                actor.isMoving = true;
-                Vector3 dir = Vector3Scale(diff, 1.0f / dist);
-                Vector3 step = Vector3Scale(dir, PLAYER_SPEED * dt);
-
-                // Prevent overshoot on final step
-                if (Vector3Length(step) > dist) step = diff;
-
-                actor.position = MoveWithSliding(actor.position, step);
-                actor.targetYaw = atan2f(dir.x, dir.z) * RAD2DEG;
-
-                actor.walkCycle += dt * (PLAYER_SPEED * 2.2f);
-                if (actor.walkCycle > 2.0f * PI) actor.walkCycle -= 2.0f * PI;
-            } else {
-                actor.isMoving = false;
-                actor.hasTarget = false;
-                actor.walkCycle = Lerp(actor.walkCycle, 0.0f, 10.0f * dt);
-            }
-        } else {
-            actor.isMoving = false;
-            actor.walkCycle = Lerp(actor.walkCycle, 0.0f, 10.0f * dt);
-        }
-
-        actor.currentYaw = Lerp(actor.currentYaw, actor.targetYaw, 14.0f * dt);
 
         // 4. Render Pass
         BeginDrawing();
@@ -177,23 +179,29 @@ int main(void) {
             }
         }
 
-        // Target waypoint marker
-        if (actor.hasTarget) {
-            DrawCylinder(
-                (Vector3){ actor.targetPosition.x, 0.02f, actor.targetPosition.z },
-                0.28f, 0.28f, 0.02f, 16, (Color){ 230, 200, 50, 180 }
-            );
-        }
-
         if (map_ready) {
-            DrawProceduralCharacter(&actor);
+            for (int i = 0; i < actorCount; i++) {
+                if (actorSeen[i]) DrawProceduralCharacter(&characters[i]);
+            }
         }
 
         EndMode3D();
 
-        DrawText("WASD: Pan Camera | Left Click: Set AI Target", 20, 20, 18, RAYWHITE);
+        // Name tags above each character.
+        for (int i = 0; i < actorCount; i++) {
+            if (!actorSeen[i]) continue;
+            Vector3 head = characters[i].position;
+            head.y = 2.3f;
+            Vector2 screen = GetWorldToScreen(head, camera);
+            const char *name = actorStates[i].name;
+            DrawText(name, (int)screen.x - MeasureText(name, 16) / 2,
+                     (int)screen.y, 16, RAYWHITE);
+        }
+
+        DrawText("WASD: Pan Camera", 20, 20, 18, RAYWHITE);
         if (map_ready) {
-            DrawText(TextFormat("Rooms: %d", roomCount), 20, 44, 18, RAYWHITE);
+            DrawText(TextFormat("Rooms: %d | Actors: %d", roomCount, actorCount),
+                     20, 44, 18, RAYWHITE);
         } else {
             DrawText("Waiting for map_shm...", 20, 44, 18, YELLOW);
         }

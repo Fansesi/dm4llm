@@ -8,13 +8,16 @@ from llmconverser.models.world import Map
 
 
 class SHMActorPayload(BaseModel):
+    """Twin of C struct `ActorData` (field order must match)."""
+
+    name: str
     room_loc: tuple[int, int]
     grid_loc: tuple[int, int]
     animation_id: str
 
 
 class SHMRoomPayload(BaseModel):
-    """Twin of C struct `Room` (field order must match the C struct)."""
+    """Twin of C struct `Room`."""
 
     # room name to print
     id: str
@@ -34,19 +37,35 @@ class SHMMapPayload(BaseModel):
     rooms: list[SHMRoomPayload]
 
 
-def create_actor_state_shm(actor):
-    dummy_payload = SHMActorPayload(
-        room_loc=(0, 0), grid_loc=(0, 0), animation_id="dummy_animation"
+def actor_shm_name(actor) -> str:
+    """Shared-memory block name for an actor's state (also passed to bin/app)."""
+    return f"{actor.name.lower()}_state"
+
+
+def _actor_payload(dm, actor) -> SHMActorPayload:
+    """Fine-grid state for `actor`: its room origin and the cell it stands on."""
+    x, y, w, h = dm.map.layout[actor.location]
+    return SHMActorPayload(
+        name=actor.name,
+        room_loc=(x, y),
+        grid_loc=(x + w // 2, y + h // 2),
+        animation_id="idle",
     )
-    actor_state = SHMWrapper(
-        name=f"{actor.name.lower()}_state", model=dummy_payload
-    )
+
+
+def create_actor_state_shm(actor, dm):
+    payload = _actor_payload(dm, actor)
+    actor_state = SHMWrapper(name=actor_shm_name(actor), model=payload)
+    actor_state.write(payload)  # show the actor before the first round ends
     return actor_state
 
 
-def initialize_app(map: Map) -> subprocess.Popen:
+def initialize_app(map: Map, actors=()) -> subprocess.Popen:
     proc = subprocess.Popen(
-        ["./bin/app"], stdin=subprocess.PIPE, text=True, bufsize=1
+        ["./bin/app", *[actor_shm_name(actor) for actor in actors]],
+        stdin=subprocess.PIPE,
+        text=True,
+        bufsize=1,
     )
 
     # Populate SHMMapPayload with room data
@@ -74,10 +93,4 @@ def initialize_app(map: Map) -> subprocess.Popen:
 
 def update_app(shm, dm, actor):
     # Send fine-grid coordinates: the C side renders cells, not coarse rooms.
-    x, y, w, h = dm.map.layout[actor.location]
-    payload = SHMActorPayload(
-        room_loc=(x, y),
-        grid_loc=(x + w // 2, y + h // 2),
-        animation_id="no_animation",
-    )
-    shm.write(payload)
+    shm.write(_actor_payload(dm, actor))

@@ -3,9 +3,9 @@
 Run with: uv run python test/test_layout.py
 Standalone asserts only (no pytest), matching the other tests.
 
-Pins the reconstructed drawing: exact `grid` sizes, no overlap, a 19x17
-bounding box in the C (y-down) grid, every door pair aligned except the
-intentional crew_bunks/radio_comms mismatch, and door-aware neighbours.
+Pins the reconstructed drawing: exact `grid` sizes, no overlap, a 19x16
+bounding box in the C (y-down) grid, all door pairs aligned, and door-aware
+neighbours.
 """
 
 from llmconverser.models.world import initialize_map
@@ -56,31 +56,30 @@ def test_fits_carve_grid():
     layout = world.layout
     width = max(x + w for x, y, w, h in layout.values())
     height = max(y + h for x, y, w, h in layout.values())
-    assert (width, height) == (19, 17), (width, height)
+    assert (width, height) == (19, 16), (width, height)
 
 
-def test_doors_align_except_the_intentional_pair():
+def test_doors_align():
     world = initialize_map()
-    assert door_mismatches(world) == [((1, 2), (2, 2))]
-    assert world.layout_warnings == ["door (1,2) right <-> (2,2) left"]
+    assert door_mismatches(world) == []
+    assert world.layout_warnings == []
 
 
 def test_flip_pins_a_known_door_cell():
     # airlock_staging is bottom-left; after the y-up -> y-down flip its top
-    # door lands on row 14, col 2 of the C grid.
+    # door lands on row 13, col 2 of the C grid.
     world = initialize_map()
-    assert world.layout[(0, 0)] == (0, 14, 4, 3)
-    assert world.door_cells((0, 0))["top"] == ("h", 14, 2)
-    assert world.door_cells((0, 0))["right"] == ("v", 15, 4)
+    assert world.layout[(0, 0)] == (0, 13, 4, 3)
+    assert world.door_cells((0, 0))["top"] == ("h", 13, 2)
+    assert world.door_cells((0, 0))["right"] == ("v", 14, 4)
 
 
 def test_neighbors_follow_doors():
     world = initialize_map()
     # airlock_staging touches meteorology_lab (right) and recreation_lounge (up).
     assert world.neighbors(0, 0) == [(1, 0), (0, 1)]
-    # crew_bunks and radio_comms touch, but their door cells differ: a wall.
-    assert (2, 2) not in world.neighbors(1, 2)
-    assert world.neighbors(1, 2) == [(0, 2), (1, 3), (1, 1)]
+    # crew_bunks and radio_comms door cells coincide, so they connect.
+    assert world.neighbors(1, 2) == [(2, 2), (0, 2), (1, 3), (1, 1)]
 
 
 def main():
@@ -88,7 +87,7 @@ def main():
         test_every_room_placed,
         test_no_overlap,
         test_fits_carve_grid,
-        test_doors_align_except_the_intentional_pair,
+        test_doors_align,
         test_flip_pins_a_known_door_cell,
         test_neighbors_follow_doors,
     ]

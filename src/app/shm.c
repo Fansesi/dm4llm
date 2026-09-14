@@ -1,12 +1,14 @@
 #define _DEFAULT_SOURCE /* usleep() under -std=c99 */
 
 #include <sys/mman.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <string.h>
 #include <stdio.h>
 
 #include "world.h"
+#include "actor.h"
 
 /**
  * @brief Generic shared memory initializer. 
@@ -18,7 +20,8 @@
 void* InitSharedMemory(const char *name, size_t size) {
     int fd = shm_open(name, O_RDWR, 0666);
     if (fd < 0) {
-        perror("shm_open failed");
+        /* ENOENT just means the writer has not created the block yet. */
+        if (errno != ENOENT) perror("shm_open failed");
         return MAP_FAILED;
     }
 
@@ -75,4 +78,54 @@ bool ReadMapData(Map *out) {
         }
     }
     return false;
+}
+
+bool ReadActorData(ActorData *out, const char *actorSHMName) {
+    /* One mapping per actor name: a single shared pointer would make every
+       actor read the first block that was ever mapped. */
+    static struct {
+        char name[64];
+        ActorData *ptr;
+    } slots[MAX_ACTORS];
+    static int slotCount = 0;
+
+    int slot = -1;
+    for (int i = 0; i < slotCount; i++) {
+        if (strncmp(slots[i].name, actorSHMName, sizeof(slots[i].name)) == 0) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot < 0) {
+        if (slotCount >= MAX_ACTORS) return false;
+        slot = slotCount++;
+        snprintf(slots[slot].name, sizeof(slots[slot].name), "%s", actorSHMName);
+        slots[slot].ptr = NULL;
+    }
+
+    if (slots[slot].ptr == NULL) {
+        void *ptr = InitSharedMemory(actorSHMName, sizeof(ActorData));
+        if (ptr == MAP_FAILED) {
+            return false;
+        }
+        slots[slot].ptr = (ActorData *)ptr;
+    }
+
+    ActorData *shared = slots[slot].ptr;
+
+    /* Non-blocking: only consume a fully written frame. */
+    uint32_t before = __atomic_load_n(&shared->sequence, __ATOMIC_ACQUIRE);
+    if (before != SHM_FINISHED) {
+        return false;
+    }
+
+    memcpy(out, shared, sizeof(ActorData));
+
+    uint32_t after = __atomic_load_n(&shared->sequence, __ATOMIC_ACQUIRE);
+    if (before != after) {
+        return false;
+    }
+
+    __atomic_store_n(&shared->sequence, (uint32_t)SHM_READ, __ATOMIC_RELEASE);
+    return true;
 }
