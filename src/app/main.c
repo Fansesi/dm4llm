@@ -3,6 +3,7 @@
 #include "rlgl.h"
 #include <stdbool.h>
 #include <stdlib.h>
+#include <string.h>
 #include <math.h>
 
 #include "world.h"
@@ -102,6 +103,80 @@ static bool FindDoorBetween(Room *a, Room *b, Vector3 *out) {
 }
 
 
+/* "room_heat_engine" -> "Heat Engine Room", for on-floor labels. */
+static void RoomDisplayName(const char *id, char *out, int outSize) {
+    const char *name = id;
+    if (strncmp(id, "room_", 5) == 0) name = id + 5;
+
+    int written = 0;
+    bool startOfWord = true;
+    for (int i = 0; name[i] != '\0' && written < outSize - 6; i++) {
+        char c = name[i];
+        if (c == '_') {
+            out[written++] = ' ';
+            startOfWord = true;
+            continue;
+        }
+        if (startOfWord && c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+        out[written++] = c;
+        startOfWord = false;
+    }
+    const char *suffix = " Room";
+    for (int i = 0; suffix[i] != '\0' && written < outSize - 1; i++) {
+        out[written++] = suffix[i];
+    }
+    out[written] = '\0';
+}
+
+
+/* Draw each room's name over its floor. The room is projected to the screen
+   and the text rotated to read along the room's long axis, so its long sides
+   run up/down and its short sides left/right relative to the text. */
+static void DrawRoomLabels(Room *rooms, int roomCount, Camera3D camera) {
+    Font font = GetFontDefault();
+    const float refSize = 20.0f;
+    const float spacing = 1.0f;
+    const Color labelColor = (Color){ 70, 80, 95, 255 };
+
+    for (int i = 0; i < roomCount; i++) {
+        char label[48];
+        RoomDisplayName(rooms[i].id, label, sizeof(label));
+        if (label[0] == '\0') continue;
+
+        Vector2 p0 = GetWorldToScreen(
+            (Vector3){ rooms[i].x * CELL_SIZE, 0.0f,
+                       rooms[i].y * CELL_SIZE }, camera);
+        Vector2 p1 = GetWorldToScreen(
+            (Vector3){ (rooms[i].x + rooms[i].w) * CELL_SIZE, 0.0f,
+                       (rooms[i].y + rooms[i].h) * CELL_SIZE }, camera);
+
+        float pw = fabsf(p1.x - p0.x);
+        float ph = fabsf(p1.y - p0.y - 1e-4);
+        float longPx = fmaxf(pw, ph);
+        float shortPx = fminf(pw, ph);
+
+        float refW = MeasureTextEx(font, label, refSize, spacing).x;
+        if (refW <= 0.0f) continue;
+
+        // Largest size that still fits the room: 85% of the long axis, but
+        // never more than half the short axis.
+        float fontPx = refSize * (longPx * 0.85f / refW);
+        float cap = shortPx * 0.5f;
+        if (fontPx > cap) fontPx = cap;
+        if (fontPx < 9.0f) continue;  // too small to read
+
+        Vector2 centre = { (p0.x + p1.x) / 2.0f, (p0.y + p1.y) / 2.0f };
+        Vector2 size = MeasureTextEx(font, label, fontPx, spacing);
+        float rotation = (ph > pw) ? 90.0f : 0.0f;
+
+        // NOTE(burak): raylib's DrawTextPro takes rotation BEFORE fontSize.
+        DrawTextPro(font, label, centre,
+                    (Vector2){ size.x / 2.0f, size.y / 2.0f }, rotation,
+                    fontPx, spacing, labelColor);
+    }
+}
+
+
 int main(int argc, char **argv) {
     const int screenWidth = 1280;
     const int screenHeight = 720;
@@ -127,7 +202,7 @@ int main(int argc, char **argv) {
 
     // Camera initial setup (independent of actor)
     Camera3D camera = { 0 };
-    camera.target = (Vector3){ 5.0f * CELL_SIZE, 0.0f, 4.0f * CELL_SIZE };
+    camera.target = (Vector3){ 10.0f * CELL_SIZE, 0.0f, 10.0f * CELL_SIZE };
     camera.position = (Vector3){ camera.target.x, 15.5f, camera.target.z };
     camera.up = (Vector3){ 0.0f, 0.0f, -1.0f };
     camera.fovy = 46.0f;
@@ -264,6 +339,11 @@ int main(int argc, char **argv) {
         }
 
         EndMode3D();
+
+        // Room names, projected onto each room's floor.
+        if (map_ready) {
+            DrawRoomLabels(rooms, roomCount, camera);
+        }
 
         // Name tags above each character.
         for (int i = 0; i < actorCount; i++) {

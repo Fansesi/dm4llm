@@ -172,6 +172,8 @@ def main():
 
         except KeyboardInterrupt:
             logger.game("Game ends.")
+            for shm in actor_state_shms.values():
+                shm.cleanup()
             break
 
 

@@ -7,7 +7,7 @@ read the map, then holds the window open until you close it.
 """
 
 import time
-
+from loguru import logger
 from llmconverser.bridge import initialize_app
 from llmconverser.models.world import initialize_map
 
@@ -15,7 +15,7 @@ from llmconverser.models.world import initialize_map
 def main():
     world = initialize_map()
     proc = initialize_app(world)
-    print("bin/app is rendering the map; close its window to exit.")
+    logger.debug("bin/app is rendering the map; close its window to exit.")
     try:
         while proc.poll() is None:
             time.sleep(0.2)
