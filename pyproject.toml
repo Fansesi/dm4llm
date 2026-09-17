@@ -1,7 +1,7 @@
 [project]
 name = "dm4llm"
 version = "0.1.0"
-description = "Dungeon Master for local LLM actors to play in specialized worlds."
+description = "Dungeon master for local LLM actors to play in specialized worlds via custom tools"
 readme = "README.md"
 authors = [
     { name = "Fansesi", email = "buraksinaakbudak@gmail.com" }
