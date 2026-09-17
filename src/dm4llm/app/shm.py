@@ -6,7 +6,7 @@ from multiprocessing import shared_memory
 from loguru import logger
 from pydantic import BaseModel
 
-from llmconverser.app.utils import (
+from dm4llm.app.utils import (
     _extract_fmt_and_values,
     calculate_model_bytes,
 )

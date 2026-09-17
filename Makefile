@@ -35,7 +35,7 @@ $(BIN_DIR) $(BUILD_DIR):
 
 # Execution target: builds binary and starts Python engine
 run: $(TARGET)
-	uv run llmconverser
+	uv run dm4llm
 
 debug: CFLAGS += -g -DDEBUG -O0
 debug: $(TARGET)

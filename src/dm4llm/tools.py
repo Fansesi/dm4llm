@@ -9,10 +9,10 @@ from typing import Any, get_type_hints
 
 from loguru import logger
 
-from llmconverser.actor import Actor
-from llmconverser.dm import DungeonMaster
-from llmconverser.models.objectives import describe_unmet
-from llmconverser.models.world import Action
+from dm4llm.actor import Actor
+from dm4llm.dm import DungeonMaster
+from dm4llm.models.objectives import describe_unmet
+from dm4llm.models.world import Action
 
 # Map Python primitive types to JSON Schema types
 TYPE_MAP: dict[type, str] = {

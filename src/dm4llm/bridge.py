@@ -3,8 +3,8 @@ import subprocess
 from loguru import logger
 from pydantic import BaseModel
 
-from llmconverser.app.shm import SHMWrapper
-from llmconverser.models.world import Map
+from dm4llm.app.shm import SHMWrapper
+from dm4llm.models.world import Map
 
 
 class SHMActorPayload(BaseModel):

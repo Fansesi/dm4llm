@@ -159,7 +159,7 @@ wheels = [
 ]
 
 [[package]]
-name = "llmconverser"
+name = "dm4llm"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
