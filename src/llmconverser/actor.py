@@ -36,7 +36,7 @@ class LLMClient:
             base_url="http://127.0.0.1:8080", api_key="no-key-required"
         )
 
-    def generate_structured(self, history: list, actor_name: str):
+    def generate_structured(self, history: list, actor):
         try:
             response = self.client.chat.completions.create(
                 model="ggml-org/gemma-4-E4B-it-GGUF",
@@ -46,7 +46,7 @@ class LLMClient:
                     "type": "json_schema",
                     "json_schema": self.schema,
                 },
-                user=actor_name,  # this is not strictly necessary though helps
+                user=actor.name,  # this is not strictly necessary though helps
             )
 
             logger.debug(f"Raw response:\n{response}")
@@ -114,10 +114,15 @@ class Actor:
 
         for _ in range(self._retry_count):
             try:
-                response = self.client.generate_structured(
-                    self.history, self.name
-                )
+                response = self.client.generate_structured(self.history, self)
                 if response is None:
+                    logger.warning("Warning the model to retry.")
+                    self.history.append(
+                        {
+                            "role": "user",
+                            "content": "You did not responded. Try again.",
+                        }
+                    )
                     continue
                 sanitized_answer = sanitize(response.choices[0].message.content)
 

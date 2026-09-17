@@ -3,7 +3,7 @@ from loguru import logger
 from llmconverser.actor import create_actors
 from llmconverser.bridge import (
     create_actor_state_shm,
-    initialize_app,
+    initialize_app,  # noqa
     update_app,
 )
 from llmconverser.dm import DungeonMaster
