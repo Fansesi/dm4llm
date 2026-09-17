@@ -1,20 +1,20 @@
 from loguru import logger
 
-from llmconverser.actor import create_actors
-from llmconverser.bridge import (
+from dm4llm.actor import create_actors
+from dm4llm.bridge import (
     create_actor_state_shm,
     initialize_app,  # noqa
     update_app,
 )
-from llmconverser.dm import DungeonMaster
-from llmconverser.models.objectives import (
+from dm4llm.dm import DungeonMaster
+from dm4llm.models.objectives import (
     CarriesCheck,
     Condition,
     ItemStateCheck,
     Todo,
 )
-from llmconverser.models.world import initialize_map
-from llmconverser.tools import TM
+from dm4llm.models.world import initialize_map
+from dm4llm.tools import TM
 
 
 def setup_logging(enable_file_logging: bool = True):
@@ -36,7 +36,7 @@ def setup_logging(enable_file_logging: bool = True):
 
     # file output
     if enable_file_logging:
-        filename = "logs/llmconverser_{time}.log"
+        filename = "logs/dm4llm_{time}.log"
         logger.add(filename, format=format_)
 
     logger.debug("Logger setup completed...")

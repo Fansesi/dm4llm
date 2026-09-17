@@ -3,7 +3,7 @@ import subprocess
 import time
 from multiprocessing import shared_memory
 
-from llmconverser.models.world import initialize_map
+from dm4llm.models.world import initialize_map
 
 SHM_NAME = "test_game_state"
 SHM_SIZE = 4096

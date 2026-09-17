@@ -11,7 +11,7 @@ from pydantic import (
     model_validator,
 )
 
-from llmconverser.models.objectives import Condition, evaluate
+from dm4llm.models.objectives import Condition, evaluate
 
 
 class Action(IntFlag):

@@ -8,7 +8,7 @@ bounding box in the C (y-down) grid, all door pairs aligned, and door-aware
 neighbours.
 """
 
-from llmconverser.models.world import initialize_map
+from dm4llm.models.world import initialize_map
 
 
 def overlaps(a, b) -> bool:

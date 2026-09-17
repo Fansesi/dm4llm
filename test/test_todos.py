@@ -14,9 +14,9 @@ sys.path.insert(
 
 from pydantic import ValidationError
 
-from llmconverser.actor import Actor
-from llmconverser.dm import DungeonMaster
-from llmconverser.models.objectives import (
+from dm4llm.actor import Actor
+from dm4llm.dm import DungeonMaster
+from dm4llm.models.objectives import (
     ActorAtCheck,
     AffinityAtLeastCheck,
     CarriesCheck,
@@ -30,20 +30,20 @@ from llmconverser.models.objectives import (
     describe_unmet,
     evaluate,
 )
-from llmconverser.models.primitives import (
+from dm4llm.models.primitives import (
     ITEM_STATE_FIELDS,
     SKILL_FIELDS,
     ItemState,
     Skills,
 )
-from llmconverser.tools import (
+from dm4llm.tools import (
     TM,
     interact_with,
     log_internal_state,
     move_to,
     see_todos,
 )
-from llmconverser.models.world import Action, ActionInfo, Map
+from dm4llm.models.world import Action, ActionInfo, Map
 
 
 def allow_all_items(dm):

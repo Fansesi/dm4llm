@@ -1,4 +1,4 @@
-"""Standalone assertions for the completed LLMconverser tools.
+"""Standalone assertions for the completed dm4llm tools.
 
 Runs without any test framework or network access:
 
@@ -13,11 +13,11 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
 )
 
-from llmconverser.actor import Actor
-from llmconverser.dm import initialize_dungeon_master
-from llmconverser.models.objectives import Condition, ItemStateCheck
-from llmconverser.models.primitives import Skills
-from llmconverser.tools import (
+from dm4llm.actor import Actor
+from dm4llm.dm import initialize_dungeon_master
+from dm4llm.models.objectives import Condition, ItemStateCheck
+from dm4llm.models.primitives import Skills
+from dm4llm.tools import (
     TM,
     examine_surroundings,
     give_item,
@@ -35,7 +35,7 @@ from llmconverser.tools import (
     steal,
     wait,
 )
-from llmconverser.models.world import Action, ActionInfo
+from dm4llm.models.world import Action, ActionInfo
 
 
 def allow_all_items(dm):

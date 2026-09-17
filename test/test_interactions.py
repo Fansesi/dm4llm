@@ -13,9 +13,9 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
 )
 
-from llmconverser.actor import Actor
-from llmconverser.dm import _format_action, initialize_dungeon_master
-from llmconverser.tools import TM
+from dm4llm.actor import Actor
+from dm4llm.dm import _format_action, initialize_dungeon_master
+from dm4llm.tools import TM
 
 
 def make_world():

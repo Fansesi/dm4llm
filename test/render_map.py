@@ -8,8 +8,8 @@ read the map, then holds the window open until you close it.
 
 import time
 from loguru import logger
-from llmconverser.bridge import initialize_app
-from llmconverser.models.world import initialize_map
+from dm4llm.bridge import initialize_app
+from dm4llm.models.world import initialize_map
 
 
 def main():
