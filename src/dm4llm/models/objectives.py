@@ -133,6 +133,15 @@ class AffinityAtLeastCheck(BaseModel):
     minimum: int
 
 
+class SayCheck(BaseModel):
+    """Require an actor to say something specific."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    actor: str
+    saying: str
+
+
 #: Skills with every skill field relaxed to Optional; None = "don't care".
 _SkillsAtLeastCheckFields = create_model(
     "_SkillsAtLeastCheckFields",
@@ -184,6 +193,7 @@ class Condition(BaseModel):
     same_room: SameRoomCheck | None = None
     affinity_at_least: AffinityAtLeastCheck | None = None
     skills_at_least: SkillsAtLeastCheck | None = None
+    say: SayCheck | None = None
 
     # Escape hatch: a raw predicate over the DungeonMaster.
     custom: Callable[[Any], bool] | None = None
@@ -267,6 +277,18 @@ def _check_skills_at_least(params: SkillsAtLeastCheck, dm) -> bool:
     return True
 
 
+def _check_say(params: SayCheck, dm) -> bool:
+    """Check if an actor produces a particular dialogue."""
+    for record in dm.transcript:
+        if (
+            params.actor == record["speaker"]
+            and params.saying in record["dialogue"]
+        ):
+            return True
+
+    return False
+
+
 #: Condition field name -> evaluator(params_model, dm) -> bool.
 _CHECK_EVALUATORS: dict[str, Callable[[Any, Any], bool]] = {
     "item_state": _check_item_state,
@@ -276,6 +298,7 @@ _CHECK_EVALUATORS: dict[str, Callable[[Any, Any], bool]] = {
     "same_room": _check_same_room,
     "affinity_at_least": _check_affinity_at_least,
     "skills_at_least": _check_skills_at_least,
+    "say": _check_say,
 }
 
 
@@ -402,6 +425,10 @@ def _describe_skills_at_least(
     return requirement, f"their skills are {current}"
 
 
+def _describe_hidden():
+    return ("Requirements for this condition is hidden to you.", "")
+
+
 #: Condition field name -> (params, dm) -> (requirement, current) prose.
 _CHECK_DESCRIBERS: dict[str, Callable[[Any, Any], tuple[str, str | None]]] = {
     "item_state": _describe_item_state,
@@ -411,6 +438,7 @@ _CHECK_DESCRIBERS: dict[str, Callable[[Any, Any], tuple[str, str | None]]] = {
     "same_room": _describe_same_room,
     "affinity_at_least": _describe_affinity_at_least,
     "skills_at_least": _describe_skills_at_least,
+    "say": _describe_hidden,
 }
 
 
