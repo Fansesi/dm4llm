@@ -262,6 +262,11 @@ def _raise_on_overlap(layout) -> None:
 class Map(BaseModel):
     rooms: dict[tuple[int, int], Room] = Field(default_factory=dict)
 
+    @classmethod
+    def load(cls, path: str | Path = "data/map.json") -> "Map":
+        """Read a map from its JSON file."""
+        return cls.model_validate_json(Path(path).read_text(encoding="utf-8"))
+
     @property
     def layout(self) -> dict[tuple[int, int], tuple[int, int, int, int]]:
         """Fine (x, y, w, h) per coarse (x, y), in C grid coordinates.
@@ -466,7 +471,3 @@ class Map(BaseModel):
             if self.door_cells(coord).get(other_side) == cells[side]:
                 result.append(coord)
         return result
-
-
-def initialize_map(map_file: str = "data/map.json"):
-    return Map.model_validate_json(Path(map_file).read_text(encoding="utf-8"))

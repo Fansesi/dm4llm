@@ -8,7 +8,12 @@ bounding box in the C (y-down) grid, all door pairs aligned, and door-aware
 neighbours.
 """
 
-from dm4llm.models.world import initialize_map
+from dm4llm.models.world import Map
+
+
+def initialize_map():
+    """The map these layout expectations were written against."""
+    return Map.load()
 
 
 def overlaps(a, b) -> bool:

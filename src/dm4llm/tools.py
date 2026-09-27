@@ -85,6 +85,11 @@ def _parse_docstring_args(docstring: str) -> dict[str, str]:
 
 
 class ToolManager:
+    """Tool manager for registering tools and calling them.
+
+    Use as `from import dm4llm.tools import TM` to use already registered tools.
+    """
+
     def __init__(self):
         self._tools: dict[str, Tool] = {}
 
@@ -251,7 +256,7 @@ class ToolManager:
         return schema
 
 
-# initialize tool manager right away
+# initialize tool manager right away so that we can register tools
 TM = ToolManager()
 
 

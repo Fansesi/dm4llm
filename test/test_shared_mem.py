@@ -3,7 +3,7 @@ import subprocess
 import time
 from multiprocessing import shared_memory
 
-from dm4llm.models.world import initialize_map
+from dm4llm.models.world import Map
 
 SHM_NAME = "test_game_state"
 SHM_SIZE = 4096
@@ -39,7 +39,7 @@ def cleanup():
 
 
 if __name__ == "__main__":
-    world_map = initialize_map()
+    world_map = Map.load("data/map.json")
 
     # Allocate shared block
     shm = shared_memory.SharedMemory(name=SHM_NAME, create=True, size=SHM_SIZE)

@@ -204,7 +204,7 @@ int main(int argc, char **argv) {
     Camera3D camera = { 0 };
     camera.target = (Vector3){ 10.0f * CELL_SIZE, 0.0f, 10.0f * CELL_SIZE };
     camera.position = (Vector3){ camera.target.x, 15.5f, camera.target.z };
-    camera.up = (Vector3){ 0.0f, 0.0f, -1.0f };
+    camera.up = (Vector3){ 0.0f, 0.0f, -2.0f };
     camera.fovy = 46.0f;
     camera.projection = CAMERA_PERSPECTIVE;
 
@@ -232,13 +232,12 @@ int main(int argc, char **argv) {
 
         // 1. WASD Camera Panning
         Vector3 camPan = { 0 };
-        if (IsKeyDown(KEY_W)) camPan.z -= 1.0f;
-        if (IsKeyDown(KEY_S)) camPan.z += 1.0f;
-        if (IsKeyDown(KEY_A)) camPan.x -= 1.0f;
-        if (IsKeyDown(KEY_D)) camPan.x += 1.0f;
+        if (IsKeyDown(KEY_W)) camPan.z -= 2.0f;
+        if (IsKeyDown(KEY_S)) camPan.z += 2.0f;
+        if (IsKeyDown(KEY_A)) camPan.x -= 2.0f;
+        if (IsKeyDown(KEY_D)) camPan.x += 2.0f;
 
         if (Vector3Length(camPan) > 0.0f) {
-            camPan = Vector3Normalize(camPan);
             Vector3 camDelta = Vector3Scale(camPan, CAMERA_PAN_SPEED * dt);
             camera.position = Vector3Add(camera.position, camDelta);
             camera.target = Vector3Add(camera.target, camDelta);

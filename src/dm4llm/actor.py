@@ -91,17 +91,27 @@ class Actor:
         name: str,
         system: str = "",
         skills: Skills | None = None,
+        inventory: Inventory | None = None,
+        location: tuple[int] = (0, 0),
+        health: int | None = 100,
+        hunger: int | None = 100,
+        history: list[dict] | None = None,
     ):
         self.client = client
-        self.name = name
-        self.inventory = Inventory()
-        self.skills = skills or Skills()
-        self.health = 100
-        self.hunger = 100  # more means less hungry, decreases over time
         self.history = [{"role": "system", "content": system}]
         logger.debug(f"Initializing history with system prompt:\n {system}")
-        self.location: tuple = (0, 0)
-        self.affinity = 0
+        self.name = name
+        self.skills = skills or Skills()
+        self.inventory = inventory or Inventory()
+        self.location = location
+        self.health = 100 if not health else health
+        self.hunger = 100 if not hunger else hunger  # more means less hungry
+
+        # resume game if given, overwrites system prompt
+        if history:
+            self.history = history
+
+        self.affinity = 0  # NOTE(burak): to be used later
 
         self._retry_count = 3
         self._tool_call_num = 0
@@ -199,19 +209,12 @@ class Actor:
                 logger.error(f"Error: {e}")
 
     @property
-    def total_tool_call_num(self) -> int:
-        """Number of tool calls this actor has made."""
-        return self._tool_call_num
-
-    @property
-    def total_actor_response_num(self) -> int:
-        """Number of responses this actor has produced."""
-        return self._actor_response_num
-
-    @property
-    def total_dm_response_num(self) -> int:
-        """Number of prompts this actor has received from the DM."""
-        return self._dm_response_num
+    def statistics(self):
+        return {
+            "tool_call_num": self._tool_call_num,
+            "actor_response_num": self._actor_response_num,
+            "dm_response_num": self._dm_response_num,
+        }
 
 
 def sanitize(response: str):

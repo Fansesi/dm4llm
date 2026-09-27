@@ -65,15 +65,24 @@ can call tools effectively, has good instruction following.`-np 2` allows two
 actors to be present in the game/simulation. `--no-mmproj` because we don't 
 support multimodality. `-lv 3` is logging level.
 
-You can view the details of the scenario at `src/dm4llm/__main__.py` and modify
-the building blocks.
+You can view and edit the scenario (the map it runs on via `map_path`, the
+actors, their system prompts, starting rooms and the todos they are given) in
+`data/scenario/scenario.json`. Regenerate the example file from the demo
+definitions with:
+```bash
+uv run python test/gen_scenario.py
+```
 
 Then, just run:
 ```bash
-uv run dm4llm
+uv run dm4llm -s data/scenario/scenario.json
 ```
 
-C renderer is a subprocess called from the python interpreter.
+C renderer is a subprocess called from the python interpreter. You can also test
+if it with:
+```bash
+uv run test/render_map.py
+```
 
 ## Statistics
 

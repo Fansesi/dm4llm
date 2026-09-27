@@ -6,14 +6,27 @@ Writes the computed layout to `map_shm`, launches ./bin/app, waits for it to
 read the map, then holds the window open until you close it.
 """
 
+import argparse
 import time
+
 from loguru import logger
+
 from dm4llm.bridge import initialize_app
-from dm4llm.models.world import initialize_map
+from dm4llm.models.world import Map
 
 
 def main():
-    world = initialize_map()
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "-m",
+        "--map",
+        required=False,
+        default="data/map.json",
+        help="Map path to load.",
+    )
+    args = parser.parse_args()
+
+    world = Map.load(args.map)
     proc = initialize_app(world)
     logger.debug("bin/app is rendering the map; close its window to exit.")
     try:
