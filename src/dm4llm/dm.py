@@ -27,7 +27,9 @@ class DungeonMaster:
         self.transcript: list[dict] = []
         self.internal_log: list[dict] = []
         self.todos: dict[str, Todo] = {}
-        self.round = 0
+        self.day = 1
+        self.round = 1
+
         self._pending_feedback: dict[str, list[str]] = {}
         # Most recent observable action per actor: name -> (tool, arguments).
         self.last_actions: dict[str, tuple[str, dict]] = {}
@@ -65,8 +67,10 @@ class DungeonMaster:
             return "You are lost and cannot determine your location."
 
         parts = [
+            self._desc_day_and_time(),
+            # self._desc_actor_status(),
+            self._desc_inventory_summary(actor),
             self.room_enter(actor),
-            self._inventory_summary(actor),
         ]
 
         notices = self.consume_notices(actor.name)
@@ -86,7 +90,20 @@ class DungeonMaster:
         )
         return "\n".join(parts)
 
-    def _inventory_summary(self, actor: Actor) -> str:
+    def _desc_actor_status(self, actor: Actor):
+        """Describe the actor health and hunger status."""
+        return f"You have {actor.health} health and your hunger is at {actor.hunger}.\n"
+
+    def _desc_day_and_time(self):
+        """Describe the current time and day. Also, remind the night"""
+        base = f"It is Day {self.day} and Round {self.round}. "
+        if self.round > 15:
+            base += (
+                "You should probably go to sleep, or bad things will happen..."
+            )
+        return base
+
+    def _desc_inventory_summary(self, actor: Actor) -> str:
         items = list(actor.inventory.items.values())
         if not items:
             return "You are carrying nothing."
@@ -183,8 +200,7 @@ class DungeonMaster:
         return evaluate(todo.condition, self)
 
     def end_of_round(self) -> list[Todo]:
-        """Advance the round and mark now-satisfied open tasks as done."""
-        self.round += 1
+        """Mark now-satisfied open tasks as done."""
         completed: list[Todo] = []
         for todo in self.open_todos():
             if self.todo_satisfied(todo):
@@ -421,7 +437,7 @@ class DungeonMaster:
             )
         return "\n".join(lines)
 
-    def describe_surroundings(self, actor: Actor):
+    def desc_surroundings(self, actor: Actor):
         room = self.map.get_room(*actor.location)
         lines = []
         if room.includes:

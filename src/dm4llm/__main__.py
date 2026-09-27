@@ -27,6 +27,13 @@ def parse_args():
         help="Scenario file to load a scenario.",
     )
     parser.add_argument(
+        "-v",
+        "--verbosity",
+        required=False,
+        default="DEBUG",
+        help="Verbosity level.",
+    )
+    parser.add_argument(
         "--disable-renderer",
         action="store_true",
         help="Whether to disable C renderer.",
@@ -39,7 +46,7 @@ def parse_args():
     return args
 
 
-def setup_logging(enable_file_logging: bool = True):
+def setup_logging(level: str = "DEBUG", enable_file_logging: bool = True):
     import sys
 
     # Define the custom level (severity > 50 ensures highest priority)
@@ -59,7 +66,7 @@ def setup_logging(enable_file_logging: bool = True):
     # file output
     if enable_file_logging:
         filename = "logs/dm4llm_{time}.log"
-        logger.add(filename, format=format_)
+        logger.add(filename, format=format_, level=level)
 
     logger.debug("Logger setup completed...")
 
@@ -92,19 +99,24 @@ def play_turn(dm, actor):
 
     actor_tools_answer = actor.answer_tool(dm_answer, dm)
     for tr in actor_tools_answer:
+        logger.game(f"{actor.name} -> TOOL | {dm.last_action_of(actor.name)}")
         logger.game(f"TOOL -> {actor.name} | " + tr.get("response"))
 
     return (dm_answer, actor_tools_answer)
 
 
 def main():
-    setup_logging()
     args = parse_args()
+    setup_logging(level=args.verbosity.upper())
 
     # Initialization of the scenario and world
     scenario = Scenario.load(args.scenario)
     dm = setup_world(scenario)
     actors = list(dm.actors.values())
+    if scenario.include_tools:
+        TM.include_tools(include=scenario.include_tools)
+    if scenario.ignore_tools:
+        TM.ignore_tools(ignore=scenario.ignore_tools)
 
     # Renderer initialization: one state block per registered actor.
     actor_state_shms = {}
@@ -118,13 +130,16 @@ def main():
     # Main gameplay loop
     while True:
         try:
-            logger.game(f"################ ROUND {dm.round}")
+            logger.game(f"◆ ◆ ◆ DAY {dm.day} ◆ ROUND {dm.round} ◆ ◆ ◆")
             for actor in actors:
-                play_turn(dm, actor)
+                if actor.acting_time_left <= 0:
+                    actor.acting_time_left = 0
+                    play_turn(dm, actor)
 
-            if dm.round % 5 == 4:
-                logger.warning("Ask for structured affinity changes now.")
+                actor.acting_time_left -= 1
 
+            # Advance the round
+            dm.round += 1
             for todo in dm.end_of_round():
                 logger.success(f"TODO completed: {todo.title}")
 
@@ -137,6 +152,11 @@ def main():
 
             for name, state_shm in actor_state_shms.items():
                 update_app(shm=state_shm, dm=dm, actor=dm.actors[name])
+
+            # note that both dm.round and dm.day start from 1
+            if (dm.round - 1) % scenario.turn_per_day == 0:
+                dm.round = 1
+                dm.day += 1
 
         except KeyboardInterrupt:
             logger.game("Game ends.")

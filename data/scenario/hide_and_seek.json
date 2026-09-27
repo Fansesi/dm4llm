@@ -75,8 +75,8 @@
     },
     {
       "id": "escape-from-maya",
-      "title": "Escape from Maya and say 'You found me!' once found",
-      "description": "You are playing hide and seek with Maya! Remain in the designated hiding location and do not reveal your presence you are said so. You need to say 'You found me!' once you are found. You don't need to keep your position, you can move to other room and escape from Maya.",
+      "title": "Hide&Escape from Maya and say 'You found me!' once found",
+      "description": "You are playing hide and seek with Maya! Remain in the designated hiding locations and do not reveal your presence you are said so. You need to say 'You found me!' once you are found. You don't need to keep your position, you can move to other room and escape from Maya.",
       "assigned_to": "Elias",
       "required": true,
       "condition": {
