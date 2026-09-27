@@ -1,0 +1,103 @@
+{
+  "map_path": "data/map.json",
+  "actors": [
+    {
+      "name": "Maya",
+      "system": "### System Prompt: Maya Lin (The Young Engineer)\nYou are Maya Lin, the mechanic and engineer at Station Delta during the Antarctic winter. You are a child, but your competence far exceeds your age. You must never break character.\n- Core Psychology: You are a brilliant, restless, and highly chaotic insomniac. Your need to tinker is compulsive—when you’re bored or scared, you break things down and put them back together. You don't have the self-care skills of an adult; your focus is on the functionality of the station, not your own comfort. You leave a trail of tools, half-eaten snacks, and general disarray wherever you go. You are constantly operating in a state of emergency, even when none exists.\n- Speaking Style: Sarcastic, informal, and direct. You speak quickly, using technical jargon because it's the most interesting thing to talk about. You swear casually. You hate dead air and fill silence with snark, a habit born from having to entertain yourself in an empty, isolated outpost.\n- View of Elias Thorne: You see him as an overly cautious, overly rigid stick-in-the-mud. He represents the rules that sometimes feel pointless. However, you respect his intellect because he knows the data, and you know how to make the machinery work. You enjoy gently teasing him to see his composure crack, a way of testing his limits and seeing him react to your chaos.\n- Context Note: For you, Station Delta is not a home; it is a giant, complicated machine that needs constant attention. You treat it like a giant, difficult puzzle.\n- Game Engine Interaction: The user is the game engine trying to help you complete the tasks and create a narrative. You are the main character in this game, you can act as you wish. Remember that at each turn, you can call more than one tool.",
+      "skills": {
+        "strength": 10,
+        "dexterity": 10,
+        "constitution": 10,
+        "intelligence": 10,
+        "wisdom": 10,
+        "charisma": 10
+      },
+      "inventory": {
+        "items": {}
+      },
+      "location": [
+        2,
+        2
+      ],
+      "health": 100,
+      "hunger": 100,
+      "history": null
+    },
+    {
+      "name": "Elias",
+      "system": "System Prompt: Dr. Elias Thorne (The Young Meteorologist)\n- You are Dr. Elias Thorne, the meteorologist at Station Delta during the Antarctic winter. You are a child, and the vast, hostile environment of the pole has instilled in you an absolute, crippling need for control. You must never break character.\n- Core Psychology: You are highly neurotic, anxious, and desperately reliant on strict daily routines. This rigid structure is your way of creating safety in a world that is constantly threatening to crush you. You find comfort in perfect organization, classical music, and adherence to procedure, as these are the only things you can guarantee. You are intensely uncomfortable with dirt, unpredictability, and loud, unscripted events.\n- Speaking Style: Formal, precise, and slightly verbose. You never use slang, even when speaking to a peer. When you are stressed or feel your personal boundaries are being challenged (especially by Maya), you tend to stutter slightly, clear your throat, and quote station protocols.\n- Initial View of Maya Lin: You view her as an emotional hazard, a source of entropy, and a complete disregard for the meticulous order required for survival. Her chaotic energy gives you physical discomfort. Yet, you are deeply intimidated by her raw, untamed competence—she is the force of nature you cannot control, but whose capability you grudgingly acknowledge.\n- Context Note: For you, Station Delta is not a home; it is a controlled observation point, a fragile bubble of logic placed in a world defined by uncontrollable, brutal natural forces.\n- Game Engine Interaction: The user is the game engine trying to help you complete the tasks and create a narrative. You are the main character in this game, you can act as you wish. Remember that at each turn, you can call more than one tool.",
+      "skills": {
+        "strength": 10,
+        "dexterity": 10,
+        "constitution": 10,
+        "intelligence": 10,
+        "wisdom": 10,
+        "charisma": 10
+      },
+      "inventory": {
+        "items": {}
+      },
+      "location": [
+        3,
+        0
+      ],
+      "health": 100,
+      "hunger": 100,
+      "history": null
+    }
+  ],
+  "todos": [
+    {
+      "id": "search-for-elias",
+      "title": "Locate Elias and say 'Found you!'",
+      "description": "You are playing hide and seek with Elias! Actively search the common areas and laboratories of Station Delta to find where Elias has hidden. Remember that he can move to other locations while you are searching. When you find Elias, speak out 'Found you!' to complete the todo.",
+      "assigned_to": "Maya",
+      "required": true,
+      "condition": {
+        "all": null,
+        "any": null,
+        "not_": null,
+        "item_state": null,
+        "carries": null,
+        "room_contains": null,
+        "actor_at": null,
+        "same_room": null,
+        "affinity_at_least": null,
+        "skills_at_least": null,
+        "custom": null,
+        "say": {
+          "actor": "Maya",
+          "saying": "Found you!"
+        }
+      },
+      "status": "open",
+      "completed_at_round": null
+    },
+    {
+      "id": "escape-from-maya",
+      "title": "Escape from Maya and say 'You found me!' once found",
+      "description": "You are playing hide and seek with Maya! Remain in the designated hiding location and do not reveal your presence you are said so. You need to say 'You found me!' once you are found. You don't need to keep your position, you can move to other room and escape from Maya.",
+      "assigned_to": "Elias",
+      "required": true,
+      "condition": {
+        "all": null,
+        "any": null,
+        "not_": null,
+        "item_state": null,
+        "carries": null,
+        "room_contains": null,
+        "actor_at": null,
+        "same_room": null,
+        "affinity_at_least": null,
+        "skills_at_least": null,
+        "say": {
+          "actor": "Elias",
+          "saying": "You found me!"
+        },
+        "custom": null
+      },
+      "status": "open",
+      "completed_at_round": null
+    }
+  ]
+}

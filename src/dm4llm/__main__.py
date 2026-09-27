@@ -21,7 +21,8 @@ def parse_args():
     parser.add_argument(
         "-s",
         "--scenario",
-        required=True,
+        required=False,
+        default="data/scenario/scenario.json",
         type=Path,
         help="Scenario file to load a scenario.",
     )
@@ -70,9 +71,6 @@ def setup_world(scenario: Scenario) -> DungeonMaster:
     map is read from the scenario's ``map_path`` and the client is built here
     (once, shared by every actor) instead of being read from the file.
     """
-    if not scenario.actors:
-        raise SystemExit("Scenario defines no actors.")
-
     dm = DungeonMaster(scenario.load_map())
     client = LLMClient(TM)
 
@@ -80,11 +78,7 @@ def setup_world(scenario: Scenario) -> DungeonMaster:
         dm.register_actor(state.to_actor(client))
 
     for todo in scenario.todos:
-        try:
-            dm.assign_todo(todo)
-        except ValueError as exc:
-            # e.g. assigned to an actor the scenario does not define
-            raise SystemExit(f"Invalid scenario: {exc}") from exc
+        dm.assign_todo(todo)
 
     logger.debug(
         f"World ready: actors={dm.actor_names()}, todos={list(dm.todos)}."
@@ -94,12 +88,11 @@ def setup_world(scenario: Scenario) -> DungeonMaster:
 
 def play_turn(dm, actor):
     dm_answer = dm.compose_for_tool_call(actor)
-    logger.game(dm_answer)
+    logger.game(f"ENGINE -> {actor.name} | " + dm_answer)
 
     actor_tools_answer = actor.answer_tool(dm_answer, dm)
-    logger.debug(actor_tools_answer)
     for tr in actor_tools_answer:
-        logger.game(tr.get("response"))
+        logger.game(f"TOOL -> {actor.name} | " + tr.get("response"))
 
     return (dm_answer, actor_tools_answer)
 
