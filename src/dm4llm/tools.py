@@ -585,11 +585,16 @@ def interact_with(
         result = "\n".join([result, *extra])
 
     # Finally add the total time spent doing this action to actor
+    duration = 0
+    for a in item.actions:
+        if a.action == action:
+            duration = a.duration
+            break
+
     logger.trace(
-        f"Actor {actor} spends {action.duration} rounds on action {action.name}."
+        f"Actor {actor} spends {duration} rounds on action {action.name}."
     )
-    breakpoint()
-    actor.acting_time_left += action.duration
+    actor.acting_time_left += duration
 
     return result
 
@@ -706,7 +711,7 @@ def log_internal_state(
     return "(internal note logged)"
 
 
-## Tasks (read-only; completion is verified by the narrator)
+## Tasks
 @TM.register(observable=False)
 def see_todos(actor: Actor, dm: DungeonMaster) -> str:
     """List the tasks assigned to you, their current status and more details to

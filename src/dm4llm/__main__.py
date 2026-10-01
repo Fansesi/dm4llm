@@ -105,6 +105,12 @@ def play_turn(dm, actor):
     return (dm_answer, actor_tools_answer)
 
 
+def end_game(actor_state_shms: dict):
+    logger.game("Game ends.")
+    for shm in actor_state_shms.values():
+        shm.cleanup()
+    
+
 def main():
     args = parse_args()
     setup_logging(level=args.verbosity.upper())
@@ -138,7 +144,7 @@ def main():
 
                 actor.acting_time_left -= 1
 
-            # Advance the round
+            # Advance the round and check for completed TODOs
             dm.round += 1
             for todo in dm.end_of_round():
                 logger.success(f"TODO completed: {todo.title}")
@@ -148,6 +154,7 @@ def main():
                     f"Scenario complete after {dm.round} rounds "
                     f"({len(dm.completed_todos())} tasks done)."
                 )
+                end_game(actor_state_shms)
                 break
 
             for name, state_shm in actor_state_shms.items():
@@ -159,9 +166,7 @@ def main():
                 dm.day += 1
 
         except KeyboardInterrupt:
-            logger.game("Game ends.")
-            for shm in actor_state_shms.values():
-                shm.cleanup()
+            end_game(actor_state_shms)
             break
 
 
