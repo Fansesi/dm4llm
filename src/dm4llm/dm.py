@@ -5,7 +5,7 @@ from loguru import logger
 from dm4llm.actor import Actor
 from dm4llm.models.objectives import Todo, TodoStatus, evaluate
 from dm4llm.models.primitives import ItemState
-from dm4llm.models.world import Item, Map, Room
+from dm4llm.models.world import Event, Item, Map, Room
 
 
 def _format_action(tool_name: str, arguments: dict) -> str:
@@ -23,10 +23,17 @@ class DungeonMaster:
     def __init__(self, map: Map):
         self.map = map
         self.actors: dict[str, Actor] = {}
+        self.todos: dict[str, Todo] = {}
         self.item_states: dict[str, ItemState] = {}
+        self.events: list[Event] = []
+        # Event state is runtime state: scenario files contain event
+        # definitions, not which actors have already received them.
+        self._active_events: set[int] = set()
+        self._shown_events: set[tuple[int, str]] = set()
+        self._shown_event_turns: set[tuple[int, str, int, int]] = set()
+        self._event_todos_created: set[int] = set()
         self.transcript: list[dict] = []
         self.internal_log: list[dict] = []
-        self.todos: dict[str, Todo] = {}
         self.day = 1
         self.round = 1
 
@@ -73,6 +80,11 @@ class DungeonMaster:
             self.room_enter(actor),
         ]
 
+        occurring_events = self._check_events(actor)
+        for event in occurring_events:
+            parts.append(event.desc)
+            self._create_event_todos(event)
+
         notices = self.consume_notices(actor.name)
         if notices:
             parts.append("You also notice:")
@@ -89,6 +101,82 @@ class DungeonMaster:
             "Decide what to do next and act using one of the available tools."
         )
         return "\n".join(parts)
+
+    def _check_events(self, actor: Actor | str | None = None) -> list[Event]:
+        """Return events currently visible to ``actor``.
+
+        Time triggers are checked against the current day/round. Condition
+        triggers are live and are checked every time a prompt is composed.
+        Events with ``show_until_condition`` become active when their trigger
+        fires and remain active until their stopping condition is satisfied.
+        """
+        actor_name = None
+        if actor is not None:
+            actor_name = actor.name if isinstance(actor, Actor) else actor
+            actor_name = (actor_name or "").lower()
+
+        result: list[Event] = []
+        for event in self.events:
+            key = id(event)
+            trigger = self._event_triggered(event)
+
+            if event.show_until_condition is not None:
+                if key not in self._active_events and trigger:
+                    self._active_events.add(key)
+                if key not in self._active_events:
+                    continue
+                if evaluate(event.show_until_condition, self):
+                    self._active_events.discard(key)
+                    continue
+            elif not trigger:
+                continue
+
+            if actor_name is not None:
+                if (
+                    event.actor is not None
+                    and event.actor.lower() != actor_name
+                ):
+                    continue
+                repeats_until_condition = event.show_until_condition is not None
+                if (
+                    event.only_once
+                    and not repeats_until_condition
+                    and (key, actor_name) in self._shown_events
+                ):
+                    continue
+                if (not event.only_once or repeats_until_condition) and (
+                    key,
+                    actor_name,
+                    self.day,
+                    self.round,
+                ) in self._shown_event_turns:
+                    continue
+
+                if event.only_once and not repeats_until_condition:
+                    self._shown_events.add((key, actor_name))
+                else:
+                    self._shown_event_turns.add(
+                        (key, actor_name, self.day, self.round)
+                    )
+            result.append(event)
+        return result
+
+    def _event_triggered(self, event: Event) -> bool:
+        """Whether an event's initial time or condition trigger is active."""
+        if event.condition is not None:
+            return evaluate(event.condition, self)
+        if event.at_day is not None and event.at_day != self.day:
+            return False
+        return event.at_round is None or event.at_round == self.round
+
+    def _create_event_todos(self, event: Event) -> None:
+        """Create an event's todos once, even for an event shown to many actors."""
+        key = id(event)
+        if not event.new_todos or key in self._event_todos_created:
+            return
+        for todo in event.new_todos:
+            self.assign_todo(todo)
+        self._event_todos_created.add(key)
 
     def _desc_actor_status(self, actor: Actor):
         """Describe the actor health and hunger status."""
@@ -148,10 +236,13 @@ class DungeonMaster:
         The ending condition is a typed Condition, so it is already validated
         when the Todo is constructed.
         """
-        if todo.assigned_to.lower() not in self.actors:
+        unknown = [
+            name for name in todo.assigned_to if name.lower() not in self.actors
+        ]
+        if unknown:
             raise ValueError(
                 f"Cannot assign TODO '{todo.id}' to unknown actor "
-                f"'{todo.assigned_to}'. Known actors: {self.actor_names()}."
+                f"'{', '.join(unknown)}'. Known actors: {self.actor_names()}."
             )
         if todo.id in self.todos:
             raise ValueError(f"A TODO with id '{todo.id}' is already assigned.")
@@ -165,10 +256,11 @@ class DungeonMaster:
     def todos_for(self, actor) -> list[Todo]:
         """All tasks assigned to an actor (given as an Actor or a name)."""
         name = actor.name if isinstance(actor, Actor) else actor
+        name = (name or "").lower()
         return [
             todo
             for todo in self.todos.values()
-            if todo.assigned_to.lower() == (name or "").lower()
+            if any(assignee.lower() == name for assignee in todo.assigned_to)
         ]
 
     def open_todos(self) -> list[Todo]:
@@ -207,9 +299,8 @@ class DungeonMaster:
                 todo.status = TodoStatus.DONE
                 todo.completed_at_round = self.round
                 completed.append(todo)
-                self._push_feedback(
-                    todo.assigned_to, f"Completed: {todo.title}."
-                )
+                for assignee in todo.assigned_to:
+                    self._push_feedback(assignee, f"Completed: {todo.title}.")
         return completed
 
     def _push_feedback(self, actor_name: str, message: str) -> None:
@@ -547,6 +638,3 @@ class DungeonMaster:
             explanation += f"- {item.id}: {item.desc}\n"
 
         return explanation
-
-    def explain_event() -> str:
-        raise NotImplementedError

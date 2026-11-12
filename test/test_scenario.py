@@ -109,7 +109,7 @@ def test_todos_and_conditions_survive_the_round_trip():
                 id="fix-heat-engine",
                 title="Fix the heat engine",
                 description="Restore the heat engine in the Heat Engine Room.",
-                assigned_to="Maya",
+                assigned_to=["Maya"],
                 condition=Condition(
                     item_state=ItemStateCheck(
                         item_id="item_heat_engine", functional=True
@@ -137,7 +137,7 @@ def test_setup_world_registers_scenario_state():
             Todo(
                 id="recover-flare-gun",
                 title="Recover the flare gun",
-                assigned_to="Maya",
+                assigned_to=["Maya"],
                 condition=Condition(
                     carries=CarriesCheck(actor="Maya", item_id="item_flare_gun")
                 ),
@@ -187,7 +187,10 @@ def test_example_scenario_is_playable():
         assert dm.map.get_room(*actor.location) is not None, actor.name
     for todo in scenario.todos:
         dm.get_todo(todo.id)
-        assert dm.resolve_actor(todo.assigned_to) is not None, todo.id
+        assert all(
+            dm.resolve_actor(assignee) is not None
+            for assignee in todo.assigned_to
+        ), todo.id
     # Nothing in the example is already satisfied, so the game has a goal.
     assert not dm.scenario_complete()
 
@@ -213,7 +216,7 @@ def test_todo_for_unknown_actor_is_rejected():
             Todo(
                 id="ghost-task",
                 title="Ghost task",
-                assigned_to="Ghost",
+                assigned_to=["Ghost"],
                 condition=Condition(
                     carries=CarriesCheck(
                         actor="Ghost", item_id="item_flare_gun"
@@ -249,7 +252,7 @@ def test_condition_with_custom_callable_is_not_json_safe():
     todo = Todo(
         id="special",
         title="Special",
-        assigned_to="Maya",
+        assigned_to=["Maya"],
         condition=Condition(custom=lambda dm: True),
     )
     scenario = Scenario(actors=[ActorState(name="Maya")], todos=[todo])

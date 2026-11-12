@@ -74,7 +74,7 @@
       "id": "locate-flare-gun",
       "title": "Recover the flare gun",
       "description": "Bring the flare gun from the Airlock Staging area so it can be used for emergency signalling.",
-      "assigned_to": "Elias",
+      "assigned_to": ["Elias"],
       "required": true,
       "condition": {
         "all": null,
@@ -99,7 +99,7 @@
       "id": "use-hf-transceiver",
       "title": "Use the hf-transceiver",
       "description": "Use the hf-transceiver in Radio Comms to get information from abroad.",
-      "assigned_to": "Maya",
+      "assigned_to": ["Maya"],
       "required": true,
       "condition": {
         "all": null,
@@ -123,6 +123,36 @@
       },
       "status": "open",
       "completed_at_round": null
+    }
+  ],
+  "events": [
+    {
+      "name": "event_lightning",
+      "desc": "You hear an enourmous lightning struck outside, and suddenly lights go out. Everywhere is dark, and you can't start to see your way out of the room. You start to wonder if any one of the crew members are hurt.",
+      "at_round": 2,
+      "at_day": 1,
+      "new_todos": [
+        {
+          "id": "check-other-crew-members",
+          "title": "Check other crew members.",
+          "description": "Find the other crew members, gather all at the same place and ask how they are.",
+          "assigned_to": ["Maya"],
+          "required": true,
+          "condition": {
+            "same_room": {"actors": ["Elias", "Maya", "Burak"]}
+          }
+        },
+        {
+          "id": "check-others",
+          "title": "Check other crew members.",
+          "description": "You hear an enourmous lightning struck outside, and suddenly lights go out. Everywhere is dark, and you can't start to see your way out of the room. You start to wonder if any one of the crew members are hurt.",
+          "assigned_to": ["Elias"],
+          "required": true,
+          "condition": {
+            "same_room": {"actors": ["Elias", "Maya", "Burak"]}
+          }
+        }
+      ]
     }
   ]
 }

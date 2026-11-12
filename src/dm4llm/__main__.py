@@ -87,6 +87,8 @@ def setup_world(scenario: Scenario) -> DungeonMaster:
     for todo in scenario.todos:
         dm.assign_todo(todo)
 
+    dm.events = scenario.events
+
     logger.debug(
         f"World ready: actors={dm.actor_names()}, todos={list(dm.todos)}."
     )
@@ -109,7 +111,7 @@ def end_game(actor_state_shms: dict):
     logger.game("Game ends.")
     for shm in actor_state_shms.values():
         shm.cleanup()
-    
+
 
 def main():
     args = parse_args()

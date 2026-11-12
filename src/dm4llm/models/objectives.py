@@ -521,7 +521,7 @@ class TodoStatus(str, Enum):
 
 
 class Todo(BaseModel):
-    """A task assigned to a single actor, verified by the DungeonMaster.
+    """A task assigned to one or more actors, verified by the DungeonMaster.
 
     The actor may inspect the task but can never mark it complete. Completion
     is decided by the DungeonMaster once ``condition`` holds.
@@ -530,7 +530,7 @@ class Todo(BaseModel):
     id: str
     title: str
     description: str = ""
-    assigned_to: str
+    assigned_to: list[str]
     required: bool = True
     condition: Condition
     status: TodoStatus = TodoStatus.OPEN

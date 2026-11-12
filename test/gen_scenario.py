@@ -60,7 +60,7 @@ def example_todos() -> list[Todo]:
                 "Bring the flare gun from the Airlock Staging area so it can "
                 "be used for emergency signalling."
             ),
-            assigned_to="Elias",
+            assigned_to=["Elias"],
             required=True,
             condition=Condition(
                 carries=CarriesCheck(actor="Elias", item_id="item_flare_gun")
@@ -73,7 +73,7 @@ def example_todos() -> list[Todo]:
                 "Use the hf-transceiver in Radio Comms to get information "
                 "from abroad."
             ),
-            assigned_to="Maya",
+            assigned_to=["Maya"],
             required=True,
             condition=Condition(
                 item_state=ItemStateCheck(

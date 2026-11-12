@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from dm4llm.models.objectives import Todo
 from dm4llm.models.primitives import Skills
-from dm4llm.models.world import Inventory, Map
+from dm4llm.models.world import Event, Inventory, Map
 
 
 class ActorState(BaseModel):
@@ -69,6 +69,7 @@ class Scenario(BaseModel):
     map_path: str = "data/map.json"
     actors: list[ActorState] = Field(default_factory=list)
     todos: list[Todo] = Field(default_factory=list)
+    events: list[Event] = Field(default_factory=list)
     turn_per_day: int = Field(default=24)
     # set these tools specifically
     include_tools: list[str] = Field(default_factory=list)

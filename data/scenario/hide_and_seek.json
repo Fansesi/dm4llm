@@ -51,7 +51,7 @@
       "id": "search-for-elias",
       "title": "Locate Elias and say 'Found you!'",
       "description": "You are playing hide and seek with Elias! Actively search the common areas and laboratories of Station Delta to find where Elias has hidden. Remember that he can move to other locations while you are searching. When you find Elias, speak out 'Found you!' to complete the todo.",
-      "assigned_to": "Maya",
+      "assigned_to": ["Maya"],
       "required": true,
       "condition": {
         "all": null,
@@ -77,7 +77,7 @@
       "id": "escape-from-maya",
       "title": "Hide&Escape from Maya and say 'You found me!' once found",
       "description": "You are playing hide and seek with Maya! Remain in the designated hiding locations and do not reveal your presence you are said so. You need to say 'You found me!' once you are found. You don't need to keep your position, you can move to other room and escape from Maya.",
-      "assigned_to": "Elias",
+      "assigned_to": ["Elias"],
       "required": true,
       "condition": {
         "all": null,

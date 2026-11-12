@@ -11,7 +11,7 @@ from pydantic import (
     model_validator,
 )
 
-from dm4llm.models.objectives import Condition, evaluate
+from dm4llm.models.objectives import Condition, Todo, evaluate
 
 
 class Action(IntFlag):
@@ -42,12 +42,49 @@ class Action(IntFlag):
     PLAY = auto()
 
 
-# TODO(burak): event system
 class Event(BaseModel):
+    """A planned Event.
+
+    Args:
+        name (str): name/id of the event.
+        desc (str): description of the event, to be provided to actors *as-is*.
+        condition (Condition | None, optional): condition for this event to
+        happen. conflicts with at_day/at_round. Defaults to None.
+        at_round (int | None, optional): specified round for the event to
+            happen. Defaults to None.
+        at_day (int | None, optional): specified day for the event to happen.
+            If none, will make the event every day. Defaults to None.
+        actor (str | None, optional): actor to show this event to. If None, all
+            actors see this. Defaults to None.
+        new_todos (list[Todo] | None, optional): create new todos once the event
+            time/condition is satisfied. Defaults to None.
+        only_once (bool, optional): show the event only once when the specified
+            time/condition is satisfied. Defaults to True.
+        show_until_condition (Condition | None, optional): show this event at
+            each turn until the given condition evaluates to true. Defaults to
+            None.
+    """
+
     name: str
     desc: str
     condition: Condition | None = None
-    at_turn: int | None = None
+    at_round: int | None = None
+    at_day: int | None = None
+    actor: str | None = None
+    new_todos: list[Todo] | None = None
+    only_once: bool = True
+    show_until_condition: Condition | None = None
+
+    @model_validator(mode="after")
+    def _check_trigger(self):
+        if self.condition is not None and (
+            self.at_day is not None or self.at_round is not None
+        ):
+            raise ValueError(
+                "An event cannot use condition together with at_day or "
+                "at_round."
+            )
+        return self
 
 
 class ActionInfo(BaseModel):

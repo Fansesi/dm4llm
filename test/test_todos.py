@@ -36,6 +36,7 @@ from dm4llm.models.primitives import (
     ItemState,
     Skills,
 )
+from dm4llm.models.world import Action, ActionInfo, Map
 from dm4llm.tools import (
     TM,
     interact_with,
@@ -43,7 +44,6 @@ from dm4llm.tools import (
     move_to,
     see_todos,
 )
-from dm4llm.models.world import Action, ActionInfo, Map
 
 
 def allow_all_items(dm):
@@ -76,7 +76,7 @@ def _fix_engine_todo():
         id="fix-heat-engine",
         title="Fix the heat engine",
         description="Make the heat engine functional again.",
-        assigned_to="maya",
+        assigned_to=["maya"],
         required=True,
         condition=Condition(
             item_state=ItemStateCheck(
@@ -160,7 +160,7 @@ def test_assign_validation():
             Todo(
                 id="x",
                 title="x",
-                assigned_to="zelda",
+                assigned_to=["zelda"],
                 condition=Condition(custom=lambda d: True),
             )
         )
@@ -172,7 +172,7 @@ def test_assign_validation():
         Todo(
             id="t1",
             title="t1",
-            assigned_to="maya",
+            assigned_to=["maya"],
             condition=Condition(custom=lambda d: True),
         )
     )
@@ -183,13 +183,28 @@ def test_assign_validation():
             Todo(
                 id="t1",
                 title="duplicate",
-                assigned_to="maya",
+                assigned_to=["maya"],
                 condition=Condition(custom=lambda d: True),
             )
         )
         raise AssertionError("duplicate todo id should raise")
     except ValueError as error:
         assert "already assigned" in str(error)
+
+
+def test_todo_can_be_assigned_to_multiple_actors():
+    dm, maya, elias = make_world()
+
+    todo = Todo(
+        id="shared-task",
+        title="Shared task",
+        assigned_to=["maya", "ELIAS"],
+        condition=Condition(custom=lambda d: True),
+    )
+    dm.assign_todo(todo)
+
+    assert dm.todos_for(maya) == [todo]
+    assert dm.todos_for(elias) == [todo]
 
 
 def test_condition_atoms_combinations_and_callable():
@@ -402,7 +417,7 @@ def test_todo_lifecycle_and_dm_completion():
         Todo(
             id="recover-flare",
             title="Recover the flare gun",
-            assigned_to="elias",
+            assigned_to=["elias"],
             required=False,
             condition=Condition(
                 carries=CarriesCheck(actor="elias", item_id="item_flare_gun")
