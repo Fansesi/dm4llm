@@ -56,6 +56,11 @@ class Scenario(BaseModel):
     map_path: str = "data/map.json"
     actors: list[ActorState] = Field(default_factory=list)
     todos: list[Todo] = Field(default_factory=list)
+    turn_per_day: int = Field(default=24)
+    # set these tools specifically
+    include_tools: list[str] = Field(default_factory=list)
+    # ignore these and keep the rest
+    ignore_tools: list[str] = Field(default_factory=list)
 
     def save(self, path: str | Path) -> None:
         Path(path).write_text(self.model_dump_json(indent=2), encoding="utf-8")

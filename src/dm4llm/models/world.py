@@ -43,7 +43,10 @@ class Action(IntFlag):
 
 
 class Event(BaseModel):
+    name: str
     desc: str
+    condition: Condition | None = None
+    at_turn: int | None = None
 
 
 class ActionInfo(BaseModel):

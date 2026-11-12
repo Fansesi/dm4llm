@@ -125,6 +125,35 @@ class ToolManager:
 
         return decorator
 
+    def ignore_tools(self, ignore: list[str]):
+        """Ignore the given tools if they exist in the available tools. Warn if
+        the list has a tool that is not registered."""
+        for tool in ignore:
+            try:
+                self._tools.pop(tool)
+            except KeyError:
+                logger.warning(
+                    f"Tool {tool} can not be found in the registered tools."
+                )
+
+        logger.trace(f"Ignoring the following tools: {ignore}")
+
+    def include_tools(self, include: list[str]):
+        """Include the given tools if they exists in the available tools. Warn
+        if the list has a tool that is not registered."""
+        _selected_tools = {}
+        for tool in include:
+            _candidate_tool = self._tools.get(tool)
+            if not _candidate_tool:
+                logger.warning(
+                    f"Tool {tool} can not be found in the registered tools."
+                )
+                continue
+            _selected_tools[tool] = _candidate_tool
+
+        self._tools = _selected_tools
+        logger.trace(f"Included the following tools: {include}")
+
     def get_tool(self, name: str) -> Tool | None:
         return self._tools.get(name)
 
@@ -493,7 +522,7 @@ def examine_surroundings(actor: Actor, dm: DungeonMaster) -> str:
     room = _current_room(actor, dm)
     if room is None:
         return "You are lost and cannot make out where you are."
-    return "\n".join([dm.room_enter(actor), dm.describe_surroundings(actor)])
+    return "\n".join([dm.room_enter(actor), dm.desc_surroundings(actor)])
 
 
 ## Inventory
@@ -554,6 +583,19 @@ def interact_with(
     extra = [info.additional for info in allowed if info.additional]
     if extra:
         result = "\n".join([result, *extra])
+
+    # Finally add the total time spent doing this action to actor
+    duration = 0
+    for a in item.actions:
+        if a.action == action:
+            duration = a.duration
+            break
+
+    logger.trace(
+        f"Actor {actor} spends {duration} rounds on action {action.name}."
+    )
+    actor.acting_time_left += duration
+
     return result
 
 
@@ -669,7 +711,7 @@ def log_internal_state(
     return "(internal note logged)"
 
 
-## Tasks (read-only; completion is verified by the narrator)
+## Tasks
 @TM.register(observable=False)
 def see_todos(actor: Actor, dm: DungeonMaster) -> str:
     """List the tasks assigned to you, their current status and more details to
@@ -906,10 +948,18 @@ def sing(actor: Actor, dm: DungeonMaster) -> str:
 
 
 @TM.register()
-def wait(actor: Actor, dm: DungeonMaster) -> str:
+def wait(rounds: int, actor: Actor, dm: DungeonMaster) -> str:
     """Hold still and wait, letting the moment pass without acting.
 
     Use this to bide your time, watch, or give someone else the chance to
     make the first move.
     """
-    return "You wait and watch, letting the moment pass."
+    actor.acting_time_left += rounds
+    return "You wait and watch, letting the moment pass..."
+
+
+@TM.register()
+def sleep(actor: Actor, dm: DungeonMaster) -> str:
+    """You can directly go to your bed to sleep, and start a new day."""
+    actor.acting_time_left += 10  # NOTE(burak): sleep time is constant for now?
+    return "You go to bed, fall asleep immediately after you lay down..."

@@ -106,6 +106,7 @@ class Actor:
         self.location = location
         self.health = 100 if not health else health
         self.hunger = 100 if not hunger else hunger  # more means less hungry
+        self.acting_time_left = 0
 
         # resume game if given, overwrites system prompt
         if history:
