@@ -19,6 +19,7 @@ class ActorState(BaseModel):
     health: int | None = Field(default=None)
     hunger: int | None = Field(default=None)
     history: list[dict] | None = Field(default=None)
+    is_player: bool = Field(default=False)
 
     @classmethod
     def from_actor(cls, actor) -> "ActorState":
@@ -34,20 +35,32 @@ class ActorState(BaseModel):
         )
 
     def to_actor(self, client):
-        # local import: models must not import actor
-        from dm4llm.actor import Actor
+        if not self.is_player:
+            from dm4llm.actor import Actor
 
-        return Actor(
-            client=client,
-            name=self.name,
-            system=self.system,
-            skills=self.skills,
-            inventory=self.inventory,
-            location=self.location or (0, 0),
-            health=self.health,
-            hunger=self.hunger,
-            history=self.history,
-        )
+            return Actor(
+                client=client,
+                name=self.name,
+                system=self.system,
+                skills=self.skills,
+                inventory=self.inventory,
+                location=self.location or (0, 0),
+                health=self.health,
+                hunger=self.hunger,
+                history=self.history,
+            )
+        else:
+            from dm4llm.player import Player
+
+            return Player(
+                name=self.name,
+                skills=self.skills,
+                inventory=self.inventory,
+                location=self.location or (0, 0),
+                health=self.health,
+                hunger=self.hunger,
+                history=self.history,
+            )
 
 
 class Scenario(BaseModel):

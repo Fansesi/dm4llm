@@ -18,7 +18,7 @@ subjects = [
     "healthy diets",
 ]
 
-llama = "http://localhost:8080/v1"
+llama = "http://localhost:9931/v1"
 client = OpenAI(api_key="None", base_url=llama)
 model = "None"
 history = [

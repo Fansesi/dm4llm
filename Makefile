@@ -40,6 +40,9 @@ run: $(TARGET)
 debug: CFLAGS += -g -DDEBUG -O0
 debug: $(TARGET)
 
+demo: $(TARGET)
+	PYTHONBREAKPOINT=0 uv run dm4llm -s data/scenario/hide_and_seek.json
+
 clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
 

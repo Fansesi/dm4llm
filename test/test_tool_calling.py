@@ -77,7 +77,7 @@ def get_weather(location: str, unit: str = "celsius") -> str:
 def main():
     logger.info("Initializing OpenAI client bound to local llama.cpp server.")
     client = OpenAI(
-        base_url="http://localhost:8080/v1", api_key="sk-no-key-required"
+        base_url="http://localhost:9931/v1", api_key="sk-no-key-required"
     )
 
     # Define the tool schema

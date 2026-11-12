@@ -46,6 +46,15 @@ class Tool:
             },
         }
 
+    def __str__(self):
+        sig = inspect.signature(self.func)
+        prefix = (
+            "async def" if inspect.iscoroutinefunction(self.func) else "def"
+        )
+        name = getattr(self.func, "__name__", repr(self.func))
+
+        return f"{prefix} {name}{sig}:"
+
     def __call__(self, *args, **kwargs):
         return self.func(*args, **kwargs)
 
@@ -160,6 +169,13 @@ class ToolManager:
     def get_schemas(self) -> list[dict[str, Any]]:
         """List of schemas ready to pass to llama.cpp / OpenAI API."""
         return [tool.to_schema() for tool in self._tools.values()]
+
+    def present_tools(self) -> str:
+        output = ""
+        for tool in self._tools.values():
+            output += str(tool) + "\n"
+
+        return output
 
     def execute_tool_calls(self, tool_calls, actor, dm):
         logger.debug(f"Total requested tool calls: {len(tool_calls)}")

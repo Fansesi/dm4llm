@@ -33,7 +33,7 @@ class LLMClient:
         )
 
         self.client = OpenAI(
-            base_url="http://127.0.0.1:8080", api_key="no-key-required"
+            base_url="http://127.0.0.1:9931", api_key="no-key-required"
         )
 
     def generate_structured(self, history: list, actor):

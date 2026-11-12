@@ -42,6 +42,7 @@ class Action(IntFlag):
     PLAY = auto()
 
 
+# TODO(burak): event system
 class Event(BaseModel):
     name: str
     desc: str
