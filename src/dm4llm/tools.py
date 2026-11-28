@@ -177,6 +177,9 @@ class ToolManager:
 
         return output
 
+    def get_all_tool_names(self) -> list[str]:
+        return list(self._tools.keys())
+
     def execute_tool_calls(self, tool_calls, actor, dm):
         logger.debug(f"Total requested tool calls: {len(tool_calls)}")
         tool_responses = []

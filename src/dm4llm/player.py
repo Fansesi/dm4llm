@@ -1,5 +1,7 @@
 import ast
 import json
+import readline
+import rlcompleter
 from typing import Any
 
 from loguru import logger
@@ -58,9 +60,14 @@ class PlayerCLI:
     """Simple CLI interface for the player to communicate with the game."""
 
     def __init__(self):
-        self.help_message = (
-            """help/h: for help\ntools/t: for available tools\n"""
+        self.help_message = """help/h: for help\ntools/t: for available tools\nexit/q: for exit."""
+
+        # Autocomplete with TAB
+        completer = rlcompleter.Completer(
+            {k: k for k in TM.get_all_tool_names()}
         )
+        readline.set_completer(completer.complete)
+        readline.parse_and_bind("tab: complete")
 
     def ask(self):
         while True:
@@ -71,7 +78,7 @@ class PlayerCLI:
             if message in ("help", "h"):
                 logger.game(self.help_message)
                 continue
-            if message == "exit":
+            if message == "exit" or message == "q":
                 logger.debug("Exit.")
                 raise SystemExit()
 
@@ -119,7 +126,6 @@ class Player(Actor):
                     ),
                     type="function",
                 )
-                breakpoint()
                 tool_response = TM.execute_tool_calls([tool_call], self, dm)
                 player_entry = {
                     "role": "player",

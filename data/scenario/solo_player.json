@@ -1,0 +1,56 @@
+{
+  "map_path": "data/map.json",
+  "actors": [
+    {
+      "name": "Burak",
+      "system": "",
+      "skills": {
+        "strength": 10,
+        "dexterity": 10,
+        "constitution": 10,
+        "intelligence": 10,
+        "wisdom": 10,
+        "charisma": 10
+      },
+      "inventory": {
+        "items": {}
+      },
+      "location": [
+        1,
+        0
+      ],
+      "health": 100,
+      "hunger": 100,
+      "history": null,
+      "is_player": true
+    }
+  ],
+  "todos": [
+    {
+      "id": "locate-flare-gun",
+      "title": "Recover the flare gun",
+      "description": "Bring the flare gun from the Airlock Staging area so it can be used for emergency signalling.",
+      "assigned_to": ["Burak"],
+      "required": true,
+      "condition": {
+        "all": null,
+        "any": null,
+        "not_": null,
+        "item_state": null,
+        "carries": {
+          "actor": "Burak",
+          "item_id": "item_flare_gun"
+        },
+        "room_contains": null,
+        "actor_at": null,
+        "same_room": null,
+        "affinity_at_least": null,
+        "skills_at_least": null,
+        "custom": null
+      },
+      "status": "open",
+      "completed_at_round": null
+    }
+  ],
+  "events": []
+}
