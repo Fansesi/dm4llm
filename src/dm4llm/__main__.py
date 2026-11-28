@@ -5,6 +5,7 @@ from loguru import logger
 
 from dm4llm.actor import LLMClient
 from dm4llm.bridge import (
+    RendererSession,
     create_actor_state_shm,
     initialize_app,
     update_app,
@@ -107,10 +108,29 @@ def play_turn(dm, actor):
     return (dm_answer, actor_tools_answer)
 
 
-def end_game(actor_state_shms: dict):
+def sync_actor_states(actor_state_shms, dm, active_actor_name):
+    for name, state_shm in actor_state_shms.items():
+        if name == active_actor_name:
+            continue
+        update_app(shm=state_shm, dm=dm, actor=dm.actors[name])
+
+    if active_actor_name is not None:
+        state_shm = actor_state_shms.get(active_actor_name)
+        if state_shm is not None:
+            update_app(
+                shm=state_shm,
+                dm=dm,
+                actor=dm.actors[active_actor_name],
+                is_active=True,
+            )
+
+
+def end_game(actor_state_shms: dict, renderer: RendererSession | None = None):
     logger.game("Game ends.")
     for shm in actor_state_shms.values():
         shm.cleanup()
+    if renderer is not None:
+        renderer.close()
 
 
 def main():
@@ -128,10 +148,14 @@ def main():
 
     # Renderer initialization: one state block per registered actor.
     actor_state_shms = {}
+    renderer: RendererSession | None = None
+    active_actor_name = actors[0].name.lower() if actors else None
     if not args.disable_renderer:
-        initialize_app(dm.map, actors)
+        renderer = initialize_app(dm.map, actors)
         actor_state_shms = {
-            name: create_actor_state_shm(actor, dm)
+            name: create_actor_state_shm(
+                actor, dm, is_active=(name == active_actor_name)
+            )
             for name, actor in dm.actors.items()
         }
 
@@ -142,6 +166,8 @@ def main():
             for actor in actors:
                 if actor.acting_time_left <= 0:
                     actor.acting_time_left = 0
+                    active_actor_name = actor.name.lower()
+                    sync_actor_states(actor_state_shms, dm, active_actor_name)
                     play_turn(dm, actor)
 
                 actor.acting_time_left -= 1
@@ -156,19 +182,24 @@ def main():
                     f"Scenario complete after {dm.round} rounds "
                     f"({len(dm.completed_todos())} tasks done)."
                 )
-                end_game(actor_state_shms)
+                sync_actor_states(actor_state_shms, dm, active_actor_name)
+                if renderer is not None:
+                    renderer.update_map(dm.map)
+                end_game(actor_state_shms, renderer)
                 break
 
-            for name, state_shm in actor_state_shms.items():
-                update_app(shm=state_shm, dm=dm, actor=dm.actors[name])
+            sync_actor_states(actor_state_shms, dm, active_actor_name)
+
+            if renderer is not None:
+                renderer.update_map(dm.map)
 
             # note that both dm.round and dm.day start from 1
             if (dm.round - 1) % scenario.turn_per_day == 0:
                 dm.round = 1
                 dm.day += 1
 
-        except KeyboardInterrupt:
-            end_game(actor_state_shms)
+        except (KeyboardInterrupt, SystemExit):
+            end_game(actor_state_shms, renderer)
             break
 
 

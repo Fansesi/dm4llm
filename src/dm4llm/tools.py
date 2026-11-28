@@ -461,7 +461,7 @@ def _perform_action(
         if room is None:
             return False, "You cannot drop anything while you are lost."
         actor.inventory.remove(item)
-        room.includes.append(item)
+        room.includes.append(item.model_copy(update={"location": None}))
         return True, f"You set the {name} down here in {room.name}."
 
     if action == Action.INSPECT:
