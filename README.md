@@ -73,6 +73,10 @@ definitions with:
 uv run python test/gen_scenario.py
 ```
 
+Map items may define an optional `location: [x, y]` in their room's `includes`
+list. These are fine-grid cell offsets from the room's bottom-left corner; items
+without a location share a marker at the room center.
+
 Then, just run:
 ```bash
 uv run dm4llm -s data/scenario/scenario.json

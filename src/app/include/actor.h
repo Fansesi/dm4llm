@@ -8,7 +8,7 @@
 #define PLAYER_SPEED 4.5f
 #define MAX_ACTORS 16
 
-/* Field order must match SHMActorPayload / the Python struct format.
+/* Field order must match ActorState's binary payload.
    sequence/shutdown are the shared-memory header written by SHMWrapper. */
 typedef struct {
     uint32_t sequence;
@@ -17,13 +17,15 @@ typedef struct {
     int room_loc[2];
     int grid_loc[2];
     char animation_id[32];
+    int is_active;
 } ActorData;
 
-_Static_assert(sizeof(ActorData) == 88, "ActorData must match SHMActorPayload");
+_Static_assert(sizeof(ActorData) == 92, "ActorData payload must be 92 bytes");
 _Static_assert(offsetof(ActorData, name) == 8, "name offset must be 8");
 _Static_assert(offsetof(ActorData, room_loc) == 40, "room_loc offset must be 40");
 _Static_assert(offsetof(ActorData, grid_loc) == 48, "grid_loc offset must be 48");
 _Static_assert(offsetof(ActorData, animation_id) == 56, "animation_id offset must be 56");
+_Static_assert(offsetof(ActorData, is_active) == 88, "is_active offset must be 88");
 
 typedef struct {
     Vector3 position;

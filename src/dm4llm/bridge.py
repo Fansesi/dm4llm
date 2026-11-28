@@ -1,40 +1,11 @@
 import subprocess
+import time
 
 from loguru import logger
-from pydantic import BaseModel
 
+from dm4llm.app.renderer_payload import ActorState, MapState, MapItemSignature
 from dm4llm.app.shm import SHMWrapper
 from dm4llm.models.world import Map
-
-
-class SHMActorPayload(BaseModel):
-    """Twin of C struct `ActorData` (field order must match)."""
-
-    name: str
-    room_loc: tuple[int, int]
-    grid_loc: tuple[int, int]
-    animation_id: str
-
-
-class SHMRoomPayload(BaseModel):
-    """Twin of C struct `Room`."""
-
-    # room name to print
-    id: str
-    # layout
-    x: int
-    y: int
-    w: int
-    h: int
-    # (left, top, right, bottom) distances; -1 = no door
-    doors: tuple[int, int, int, int]
-
-
-class SHMMapPayload(BaseModel):
-    """Twin of C struct `Map`, minus the sequence/shutdown header."""
-
-    room_count: int
-    rooms: list[SHMRoomPayload]
 
 
 def actor_shm_name(actor) -> str:
@@ -42,25 +13,63 @@ def actor_shm_name(actor) -> str:
     return f"{actor.name.lower()}_state"
 
 
-def _actor_payload(dm, actor) -> SHMActorPayload:
+def _actor_payload(dm, actor, is_active: bool = False) -> ActorState:
     """Fine-grid state for `actor`: its room origin and the cell it stands on."""
     x, y, w, h = dm.map.layout[actor.location]
-    return SHMActorPayload(
+    return ActorState(
         name=actor.name,
         room_loc=(x, y),
         grid_loc=(x + w // 2, y + h // 2),
-        animation_id="idle",
+        is_active=is_active,
     )
 
 
-def create_actor_state_shm(actor, dm):
-    payload = _actor_payload(dm, actor)
-    actor_state = SHMWrapper(name=actor_shm_name(actor), model=payload)
+def create_actor_state_shm(actor, dm, is_active: bool = False):
+    payload = _actor_payload(dm, actor, is_active)
+    actor_state = SHMWrapper(name=actor_shm_name(actor), payload=payload)
     actor_state.write(payload)  # show the actor before the first round ends
     return actor_state
 
 
-def initialize_app(map: Map, actors=()) -> subprocess.Popen:
+class RendererSession:
+    """Owns the renderer process and the map shared-memory lifecycle."""
+
+    def __init__(
+        self,
+        process: subprocess.Popen,
+        map_shm: SHMWrapper,
+        item_signature: MapItemSignature,
+    ):
+        self.process = process
+        self._map_shm = map_shm
+        self._item_signature = item_signature
+        self._closed = False
+
+    def update_map(self, map: Map):
+        """Publish room-item changes and wait until the renderer has copied them."""
+        if self._closed:
+            raise RuntimeError("Renderer session is closed.")
+
+        payload = MapState(map)
+        item_signature = payload.item_signature()
+        if item_signature == self._item_signature:
+            return
+
+        self._map_shm.write(payload)
+        while not self._map_shm.is_read():
+            if self.process.poll() is not None:
+                return
+            time.sleep(0.01)
+        self._item_signature = item_signature
+
+    def close(self):
+        """Release shared memory while leaving the final renderer frame visible."""
+        if not self._closed:
+            self._map_shm.cleanup()
+            self._closed = True
+
+
+def initialize_app(map: Map, actors=()) -> RendererSession:
     proc = subprocess.Popen(
         ["./bin/app", *[actor_shm_name(actor) for actor in actors]],
         stdin=subprocess.PIPE,
@@ -68,29 +77,17 @@ def initialize_app(map: Map, actors=()) -> subprocess.Popen:
         bufsize=1,
     )
 
-    # Populate SHMMapPayload with room data
-    layout = map.layout
     for warning in map.layout_warnings:
         logger.warning(f"Map layout: {warning}")
 
-    payload = SHMMapPayload(
-        room_count=len(map.rooms),
-        rooms=[
-            SHMRoomPayload(id=room.id, x=x, y=y, w=w, h=h, doors=room.doors)
-            for (cx, cy), room in map.rooms.items()
-            for (x, y, w, h) in [layout[(cx, cy)]]
-        ],
-    )
-    # static=True sizes the buffer from the schema (max_elements/default_str_bytes),
-    # which is exactly what SHMWrapper.write packs; actual-size sizing is too small.
-    map_shm = SHMWrapper(name="map_shm", model=payload)
+    payload = MapState(map)
+    map_shm = SHMWrapper(name="map_shm", payload=payload)
     map_shm.write(payload)
     map_shm.wait_till_read()
-    map_shm.cleanup()
 
-    return proc
+    return RendererSession(proc, map_shm, payload.item_signature())
 
 
-def update_app(shm, dm, actor):
+def update_app(shm, dm, actor, is_active: bool = False):
     # Send fine-grid coordinates: the C side renders cells, not coarse rooms.
-    shm.write(_actor_payload(dm, actor))
+    shm.write(_actor_payload(dm, actor, is_active))

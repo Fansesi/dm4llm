@@ -59,23 +59,18 @@ bool ReadMapData(Map *out) {
         shared = (Map *)ptr;
     }
 
-    /* Wait (briefly) for the writer to finish, copy, then confirm no torn read
-       before acknowledging so the Python side can clean the block up. */
-    for (int attempt = 0; attempt < 200; attempt++) {
-        uint32_t before = __atomic_load_n(&shared->sequence, __ATOMIC_ACQUIRE);
-        if (before != SHM_FINISHED) {
-            usleep(1000);
-            continue;
-        }
+    /* Poll without blocking the render loop; the same block carries map
+       layout at startup and updated room-item locations during play. */
+    uint32_t before = __atomic_load_n(&shared->sequence, __ATOMIC_ACQUIRE);
+    if (before != SHM_FINISHED) return false;
 
-        memcpy(out, shared, sizeof(Map));
+    memcpy(out, shared, sizeof(Map));
 
-        uint32_t after = __atomic_load_n(&shared->sequence, __ATOMIC_ACQUIRE);
-        if (before == after) {
-            __atomic_store_n(&shared->sequence, (uint32_t)SHM_READ,
-                             __ATOMIC_RELEASE);
-            return true;
-        }
+    uint32_t after = __atomic_load_n(&shared->sequence, __ATOMIC_ACQUIRE);
+    if (before == after) {
+        __atomic_store_n(&shared->sequence, (uint32_t)SHM_READ,
+                         __ATOMIC_RELEASE);
+        return true;
     }
     return false;
 }

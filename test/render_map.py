@@ -27,13 +27,15 @@ def main():
     args = parser.parse_args()
 
     world = Map.load(args.map)
-    proc = initialize_app(world)
+    renderer = initialize_app(world)
     logger.debug("bin/app is rendering the map; close its window to exit.")
     try:
-        while proc.poll() is None:
+        while renderer.process.poll() is None:
             time.sleep(0.2)
     except KeyboardInterrupt:
-        proc.terminate()
+        renderer.process.terminate()
+    finally:
+        renderer.close()
 
 
 if __name__ == "__main__":

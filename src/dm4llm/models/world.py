@@ -116,14 +116,26 @@ class ActionInfo(BaseModel):
 
 
 class Item(BaseModel):
-    """Item with id, short desc, weight and allowed actions."""
+    """Item with id, short desc, weight, room-relative position and actions.
+
+    ``location`` is an optional fine-grid cell offset from the room's
+    bottom-left corner. It is only meaningful while the item is in a room.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     id: str
     desc: str
     weight: float  # in kilograms
+    location: tuple[int, int] | None = None
     actions: list[ActionInfo] = field(default_factory=list)
+
+    @field_validator("location")
+    @classmethod
+    def _check_location_nonnegative(cls, value):
+        if value is not None and (value[0] < 0 or value[1] < 0):
+            raise ValueError("item location offsets must be nonnegative.")
+        return value
 
     @property
     def name(self):
@@ -200,6 +212,21 @@ class Room(BaseModel):
                 raise ValueError(
                     f"{self.id}: {side} door at {distance} is outside its "
                     f"{edge}-cell edge."
+                )
+        return self
+
+    @model_validator(mode="after")
+    def _check_item_locations(self):
+        if len(self.grid) < 2:
+            return self
+        width, height = self.grid[0], self.grid[1]
+        for item in self.includes:
+            if item.location is not None and (
+                item.location[0] >= width or item.location[1] >= height
+            ):
+                raise ValueError(
+                    f"{item.id}: location {item.location} is outside "
+                    f"the {width}x{height} grid of {self.id}."
                 )
         return self
 
