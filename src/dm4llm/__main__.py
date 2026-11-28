@@ -108,21 +108,28 @@ def play_turn(dm, actor):
     return (dm_answer, actor_tools_answer)
 
 
-def sync_actor_states(actor_state_shms, dm, active_actor_name):
-    for name, state_shm in actor_state_shms.items():
-        if name == active_actor_name:
-            continue
-        update_app(shm=state_shm, dm=dm, actor=dm.actors[name])
+def switch_active_actor(actor_state_shms, dm, previous_name, current_name):
+    if previous_name == current_name:
+        return
 
-    if active_actor_name is not None:
-        state_shm = actor_state_shms.get(active_actor_name)
+    if previous_name is not None:
+        state_shm = actor_state_shms.get(previous_name)
         if state_shm is not None:
             update_app(
                 shm=state_shm,
                 dm=dm,
-                actor=dm.actors[active_actor_name],
-                is_active=True,
+                actor=dm.actors[previous_name],
+                is_active=False,
             )
+
+    state_shm = actor_state_shms.get(current_name)
+    if state_shm is not None:
+        update_app(
+            shm=state_shm,
+            dm=dm,
+            actor=dm.actors[current_name],
+            is_active=True,
+        )
 
 
 def end_game(actor_state_shms: dict, renderer: RendererSession | None = None):
@@ -166,9 +173,25 @@ def main():
             for actor in actors:
                 if actor.acting_time_left <= 0:
                     actor.acting_time_left = 0
-                    active_actor_name = actor.name.lower()
-                    sync_actor_states(actor_state_shms, dm, active_actor_name)
+                    next_active_actor = actor.name.lower()
+                    switch_active_actor(
+                        actor_state_shms,
+                        dm,
+                        active_actor_name,
+                        next_active_actor,
+                    )
+                    active_actor_name = next_active_actor
+                    previous_location = actor.location
                     play_turn(dm, actor)
+                    if actor.location != previous_location:
+                        state_shm = actor_state_shms.get(active_actor_name)
+                        if state_shm is not None:
+                            update_app(
+                                shm=state_shm,
+                                dm=dm,
+                                actor=actor,
+                                is_active=True,
+                            )
 
                 actor.acting_time_left -= 1
 
@@ -182,13 +205,10 @@ def main():
                     f"Scenario complete after {dm.round} rounds "
                     f"({len(dm.completed_todos())} tasks done)."
                 )
-                sync_actor_states(actor_state_shms, dm, active_actor_name)
                 if renderer is not None:
                     renderer.update_map(dm.map)
                 end_game(actor_state_shms, renderer)
                 break
-
-            sync_actor_states(actor_state_shms, dm, active_actor_name)
 
             if renderer is not None:
                 renderer.update_map(dm.map)

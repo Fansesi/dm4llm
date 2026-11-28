@@ -26,7 +26,7 @@ typedef struct {
     int x, y;
 } RoomItem;
 
-/* Field order must match SHMRoomPayload / the Python struct format. */
+/* Field order must match the room record encoded by MapState. */
 typedef struct {
     char id[32];
     int x, y, w, h;
@@ -37,7 +37,7 @@ typedef struct {
     RoomItem items[MAX_ITEMS_PER_ROOM];
 } Room;
 
-/* Field order must match SHMMapPayload; sequence/shutdown are the SHM header. */
+/* MapState writes room_count followed by the fixed room array. */
 typedef struct {
     uint32_t sequence;
     uint32_t shutdown;
@@ -45,11 +45,11 @@ typedef struct {
     Room rooms[MAX_ROOMS];
 } Map;
 
-_Static_assert(sizeof(RoomItem) == 40, "RoomItem must match SHMItemPayload");
-_Static_assert(sizeof(Room) == 708, "Room must match SHMRoomPayload");
+_Static_assert(sizeof(RoomItem) == 40, "RoomItem payload must be 40 bytes");
+_Static_assert(sizeof(Room) == 708, "Room payload must be 708 bytes");
 _Static_assert(offsetof(Map, room_count) == 8, "room_count offset must be 8");
 _Static_assert(offsetof(Map, rooms) == 12, "rooms offset must be 12");
-_Static_assert(sizeof(Map) == 11340, "Map must match SHMMapPayload");
+_Static_assert(sizeof(Map) == 11340, "Map payload must be 11340 bytes");
 
 typedef struct {
     BoundingBox box;
