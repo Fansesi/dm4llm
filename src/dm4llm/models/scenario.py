@@ -3,6 +3,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
 
+from dm4llm.models.grid import DEFAULT_MAX_STEPS
 from dm4llm.models.objectives import Todo
 from dm4llm.models.primitives import Skills
 from dm4llm.models.world import Event, Inventory, Map
@@ -16,6 +17,8 @@ class ActorState(BaseModel):
     skills: Skills = Field(default_factory=Skills)
     inventory: Inventory = Field(default_factory=Inventory)
     location: tuple[int, int] | None = Field(default=None)
+    cell: tuple[int, int] | None = Field(default=None)
+    max_steps: int = Field(default=DEFAULT_MAX_STEPS, ge=0)
     health: int | None = Field(default=None)
     hunger: int | None = Field(default=None)
     history: list[dict] | None = Field(default=None)
@@ -31,6 +34,8 @@ class ActorState(BaseModel):
             health=actor.health,
             hunger=actor.hunger,
             location=tuple(actor.location),
+            cell=actor.cell,
+            max_steps=actor.max_steps,
             history=actor.history,
         )
 
@@ -45,6 +50,8 @@ class ActorState(BaseModel):
                 skills=self.skills,
                 inventory=self.inventory,
                 location=self.location or (0, 0),
+                cell=self.cell,
+                max_steps=self.max_steps,
                 health=self.health,
                 hunger=self.hunger,
                 history=self.history,
@@ -57,6 +64,8 @@ class ActorState(BaseModel):
                 skills=self.skills,
                 inventory=self.inventory,
                 location=self.location or (0, 0),
+                cell=self.cell,
+                max_steps=self.max_steps,
                 health=self.health,
                 hunger=self.hunger,
                 history=self.history,

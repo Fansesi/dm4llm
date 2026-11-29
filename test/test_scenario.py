@@ -52,6 +52,8 @@ def test_actor_state_round_trip_keeps_state():
                 skills=Skills(dexterity=14),
                 inventory=Inventory(items={flare_gun().id: flare_gun()}),
                 location=(2, 2),
+                cell=(1, 2),
+                max_steps=5,
                 health=42,
                 hunger=77,
                 history=[{"role": "system", "content": "You are Maya."}],
@@ -69,6 +71,8 @@ def test_actor_state_round_trip_keeps_state():
     assert state.skills.strength == 10  # untouched default survives
     assert state.inventory.get("item_flare_gun").desc == "flare gun"
     assert state.location == (2, 2)
+    assert state.cell == (1, 2)
+    assert state.max_steps == 5
     assert (state.health, state.hunger) == (42, 77)
 
 
@@ -77,11 +81,15 @@ def test_unset_optional_fields_keep_actor_defaults():
     # the Actor's own defaults with None.
     state = ActorState(name="Maya", system="You are Maya.")
     assert state.location is None
+    assert state.cell is None
+    assert state.max_steps == 3
     assert state.health is None
     assert state.hunger is None
 
     actor = state.to_actor(client=None)
     assert actor.location == (0, 0)
+    assert actor.cell is None
+    assert actor.max_steps == 3
     assert actor.health == 100
     assert actor.hunger == 100
     assert actor.inventory.items == {}

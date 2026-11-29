@@ -3,6 +3,7 @@ import json
 from loguru import logger
 from openai import OpenAI
 
+from dm4llm.models.grid import DEFAULT_MAX_STEPS
 from dm4llm.models.primitives import Skills
 from dm4llm.models.world import Inventory
 
@@ -92,7 +93,9 @@ class Actor:
         system: str = "",
         skills: Skills | None = None,
         inventory: Inventory | None = None,
-        location: tuple[int] = (0, 0),
+        location: tuple[int, int] = (0, 0),
+        cell: tuple[int, int] | None = None,
+        max_steps: int = DEFAULT_MAX_STEPS,
         health: int | None = 100,
         hunger: int | None = 100,
         history: list[dict] | None = None,
@@ -104,6 +107,11 @@ class Actor:
         self.skills = skills or Skills()
         self.inventory = inventory or Inventory()
         self.location = location
+        self.cell = cell
+        if max_steps < 0:
+            raise ValueError("max_steps must be nonnegative.")
+        self.max_steps = max_steps
+        self.steps_left = max_steps
         self.health = 100 if not health else health
         self.hunger = 100 if not hunger else hunger  # more means less hungry
         self.acting_time_left = 0
@@ -208,6 +216,10 @@ class Actor:
 
             except Exception as e:
                 logger.error(f"Error: {e}")
+
+    def begin_turn(self):
+        """Refill the per-turn movement budget."""
+        self.steps_left = self.max_steps
 
     @property
     def statistics(self):

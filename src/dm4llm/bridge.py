@@ -3,8 +3,9 @@ import time
 
 from loguru import logger
 
-from dm4llm.app.renderer_payload import ActorState, MapState, MapItemSignature
+from dm4llm.app.renderer_payload import ActorState, MapItemSignature, MapState
 from dm4llm.app.shm import SHMWrapper
+from dm4llm.models.grid import default_cell, local_to_global
 from dm4llm.models.world import Map
 
 
@@ -15,11 +16,18 @@ def actor_shm_name(actor) -> str:
 
 def _actor_payload(dm, actor, is_active: bool = False) -> ActorState:
     """Fine-grid state for `actor`: its room origin and the cell it stands on."""
-    x, y, w, h = dm.map.layout[actor.location]
+    layout = dm.map.layout[actor.location]
+    x, y, _, _ = layout
+    room = dm.map.get_room(*actor.location)
+    cell = actor.cell
+    if cell is None and room is not None:
+        cell = default_cell(room)
+    if cell is None:
+        cell = (layout[2] // 2, layout[3] // 2)
     return ActorState(
         name=actor.name,
         room_loc=(x, y),
-        grid_loc=(x + w // 2, y + h // 2),
+        grid_loc=local_to_global(layout, cell),
         is_active=is_active,
     )
 

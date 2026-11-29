@@ -50,12 +50,12 @@ def test_item_locations_must_fit_the_room():
         raise AssertionError("out-of-room item location was accepted")
 
 
-def test_dropped_items_return_to_the_room_cluster():
+def test_dropped_items_land_on_the_actor_cell():
     item = Item(
         id="item_tool",
         desc="",
         weight=1,
-        location=(0, 0),
+        location=(2, 1),
         actions=[
             ActionInfo(action=Action.TAKE),
             ActionInfo(action=Action.DROP),
@@ -70,7 +70,8 @@ def test_dropped_items_return_to_the_room_cluster():
     interact_with(item.id, Action.DROP, actor, dm)
 
     dropped = world.rooms[(0, 0)].includes[0]
-    assert dropped.location is None
+    # The actor starts at the room-center cell, so the dropped item lands there.
+    assert dropped.location == (2, 1)
     assert _room_items(MapState(world).as_shm_payload()) == [(2, 1)]
 
 
@@ -104,7 +105,7 @@ def main():
     tests = [
         test_explicit_and_clustered_item_positions,
         test_item_locations_must_fit_the_room,
-        test_dropped_items_return_to_the_room_cluster,
+        test_dropped_items_land_on_the_actor_cell,
         test_shared_map_payload_matches_c_struct_size,
         test_actor_payload_matches_c_struct_size,
         test_actor_payload_marks_active_turn,

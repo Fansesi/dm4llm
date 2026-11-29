@@ -2,15 +2,18 @@ import inspect
 import json
 import math
 import re
+import types
+import typing
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, get_type_hints
+from typing import Any, get_args, get_origin, get_type_hints
 
 from loguru import logger
 
 from dm4llm.actor import Actor
 from dm4llm.dm import DungeonMaster
+from dm4llm.models.grid import cells_within_reach
 from dm4llm.models.objectives import describe_unmet
 from dm4llm.models.world import Action
 
@@ -23,6 +26,15 @@ TYPE_MAP: dict[type, str] = {
     list: "array",
     dict: "object",
 }
+
+
+def _strip_optional(annotation: Any) -> Any:
+    """Reduce ``T | None`` to ``T`` so optional parameters keep their type."""
+    if get_origin(annotation) in (types.UnionType, typing.Union):
+        args = [arg for arg in get_args(annotation) if arg is not type(None)]
+        if len(args) == 1:
+            return args[0]
+    return annotation
 
 
 @dataclass
@@ -274,7 +286,7 @@ class ToolManager:
             if param_name == "actor" or param_name == "dm":
                 continue
 
-            param_type = type_hints.get(param_name, str)
+            param_type = _strip_optional(type_hints.get(param_name, str))
             if isinstance(param_type, type) and issubclass(param_type, Enum):
                 param_meta: dict[str, Any] = {
                     "type": "string",
@@ -331,6 +343,38 @@ def _find_item(item_id, actor, dm):
                 return present, "room"
 
     return None, None
+
+
+def _item_out_of_reach(item, actor, dm) -> str | None:
+    """Refusal when a room item is outside the actor's grid reach."""
+    if not dm.grid_movement:
+        return None
+    room = _current_room(actor, dm)
+    if room is None:
+        return None
+    actor_cell = dm.actor_cell(actor)
+    if actor_cell is None:
+        return None
+    item_cell = dm.item_cell(item, room)
+    if cells_within_reach(actor_cell, item_cell):
+        return None
+    return (
+        f"You are at cell ({actor_cell[0]}, {actor_cell[1]}) and the "
+        f"{item.name} is at ({item_cell[0]}, {item_cell[1]}). Move to its "
+        "cell or an immediately neighbouring cell before interacting with it."
+    )
+
+
+def _actor_out_of_reach(actor, target, dm) -> str | None:
+    """Refusal when another actor is not physically close enough."""
+    if target.location != actor.location:
+        return f"{target.name} is not in the same room as you right now."
+    if dm.grid_movement and not dm.actors_within_reach(actor, target):
+        return (
+            f"{target.name} is too far away. Move to their cell or an "
+            "immediately neighbouring cell first."
+        )
+    return None
 
 
 def _coerce_action(value):
@@ -461,7 +505,8 @@ def _perform_action(
         if room is None:
             return False, "You cannot drop anything while you are lost."
         actor.inventory.remove(item)
-        room.includes.append(item.model_copy(update={"location": None}))
+        drop_cell = dm.actor_cell(actor) if dm.grid_movement else None
+        room.includes.append(item.model_copy(update={"location": drop_cell}))
         return True, f"You set the {name} down here in {room.name}."
 
     if action == Action.INSPECT:
@@ -535,8 +580,9 @@ def _perform_action(
 def examine_surroundings(actor: Actor, dm: DungeonMaster) -> str:
     """Look around your current location and learn what is around you.
 
-    Use this to survey the room you are in: its name, the items it holds, any
-    other crew members present and the neighbouring rooms you could walk to.
+    Use this to survey the room you are in: your own cell, the items it holds
+    with their bottom-left-relative cells, any other crew members present and
+    the neighbouring rooms you could walk to.
     """
     room = _current_room(actor, dm)
     if room is None:
@@ -552,6 +598,9 @@ def interact_with(
     """Act on an item that is physically near you or that you are carrying.
 
     The item must be lying in your current room or already in your inventory.
+    In grid mode, a room item is only reachable from its own cell or an
+    immediately neighbouring cell (orthogonal or diagonal); the actor's and
+    item's bottom-left-relative coordinates are reported when you are too far.
     An item only supports the actions it declares; asking it to do anything
     else is refused and the reply lists what it can do. Some actions also have
     requirements that must already hold - if they do not, the reply explains
@@ -571,6 +620,11 @@ def interact_with(
             f"You cannot find '{item_id}' here or on yourself. Only items "
             "in the current room or in your inventory can be interacted with."
         )
+
+    if source == "room":
+        unreachable = _item_out_of_reach(item, actor, dm)
+        if unreachable:
+            return unreachable
 
     action = _coerce_action(action_type)
     if action is None:
@@ -663,11 +717,9 @@ def give_item(
     if recipient is actor:
         return "You cannot give an item to yourself."
 
-    if recipient.location != actor.location:
-        return (
-            f"{recipient.name} is not in the same room as you right now, so "
-            "you cannot hand anything over."
-        )
+    unreachable = _actor_out_of_reach(actor, recipient, dm)
+    if unreachable:
+        return unreachable
 
     item = actor.inventory.get(item_id)
     if item is None:
@@ -683,7 +735,39 @@ def give_item(
 
 ## Movement
 @TM.register()
-def move_to(room_id: str, actor: Actor, dm: DungeonMaster) -> str:
+def move_to(
+    x: int | None = None,
+    y: int | None = None,
+    room_id: str | None = None,
+    actor: Actor = None,
+    dm: DungeonMaster = None,
+) -> str:
+    """Move to a cell in your current room or a directly connected neighbour.
+
+    Cell coordinates are measured from the destination room's bottom-left
+    corner: x grows to the right and y grows upward. Items are reported in the
+    same coordinates, so stand in an item's cell or an immediately
+    neighbouring cell to interact with it. You can only enter another room
+    through a door joining the two rooms. Each move spends up to your remaining
+    movement budget for the turn; if the target is farther than that, you stop
+    partway and the reply reports how many steps remain.
+
+    To leave your room, name a neighbouring room and omit x and y: your
+    destination is then the cell just past the door, on that room's side, and
+    the walk is routed through the doorway.
+
+    Args:
+        x: Target cell column, counted from the destination room's left wall.
+        y: Target cell row, counted from the destination room's bottom wall.
+        room_id: Destination room id. Omit it (or pass your current room) to
+            move inside your current room. Another id must name a directly
+            connected neighbouring room; with x and y omitted, that room's door
+            entry cell becomes the destination.
+    """
+    return dm.move_actor_to_cell(actor, x, y, room_id)
+
+
+def move_to_room(room_id: str, actor: Actor, dm: DungeonMaster) -> str:
     """Walk to another room of the station.
 
     You can only move into a room directly connected to the one you are in.
@@ -693,6 +777,11 @@ def move_to(room_id: str, actor: Actor, dm: DungeonMaster) -> str:
         room_id: Unique id of the destination room, e.g. "room_central_hub".
     """
     return dm.move_actor(actor, room_id)
+
+
+def configure_movement_tools(grid_movement: bool) -> None:
+    """Expose the movement tool that matches the selected mode as `move_to`."""
+    TM.register(name="move_to")(move_to if grid_movement else move_to_room)
 
 
 ## Internal State
@@ -798,6 +887,10 @@ def hide(item_id: str, actor: Actor, dm: DungeonMaster) -> str:
     if source != "room":
         return f"You cannot hide inside the {item.name}; it is in your hands."
 
+    unreachable = _item_out_of_reach(item, actor, dm)
+    if unreachable:
+        return unreachable
+
     matching = item.matching_actions(Action.HIDE)
     if not matching:
         return _action_unavailable(item, Action.HIDE)
@@ -831,8 +924,9 @@ def pickpocket(character_id: str, actor: Actor, dm: DungeonMaster) -> str:
         )
     if target is actor:
         return "You cannot pick your own pockets."
-    if target.location != actor.location:
-        return f"{target.name} is not in the same room as you right now."
+    unreachable = _actor_out_of_reach(actor, target, dm)
+    if unreachable:
+        return unreachable
     if dm.is_hidden(target):
         return f"You cannot reach {target.name}'s pockets from here."
 
@@ -878,8 +972,9 @@ def steal(
         )
     if target is actor:
         return "You cannot steal from yourself."
-    if target.location != actor.location:
-        return f"{target.name} is not in the same room as you right now."
+    unreachable = _actor_out_of_reach(actor, target, dm)
+    if unreachable:
+        return unreachable
     if dm.is_hidden(target):
         return f"You cannot reach {target.name}'s pockets from here."
 
@@ -921,9 +1016,14 @@ def play_instrument(item_id: str, actor: Actor, dm: DungeonMaster) -> str:
     Args:
         item_id: Unique id of the instrument, e.g. "item_acoustic_guitar".
     """
-    item, _ = _find_item(item_id, actor, dm)
+    item, source = _find_item(item_id, actor, dm)
     if item is None:
         return f"You cannot find '{item_id}' here or on yourself."
+
+    if source == "room":
+        unreachable = _item_out_of_reach(item, actor, dm)
+        if unreachable:
+            return unreachable
 
     matching = item.matching_actions(Action.PLAY)
     if not matching:

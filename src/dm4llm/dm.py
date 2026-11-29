@@ -3,6 +3,13 @@ import random
 from loguru import logger
 
 from dm4llm.actor import Actor
+from dm4llm.models.grid import (
+    cells_within_reach,
+    default_cell,
+    effective_item_cell,
+    passage_cells,
+    shortest_path,
+)
 from dm4llm.models.objectives import Todo, TodoStatus, evaluate
 from dm4llm.models.primitives import ItemState
 from dm4llm.models.world import Event, Item, Map, Room
@@ -16,12 +23,17 @@ def _format_action(tool_name: str, arguments: dict) -> str:
     return f"{tool_name}({params})"
 
 
+def _step_count(count: int) -> str:
+    return f"{count} step" if count == 1 else f"{count} steps"
+
+
 class DungeonMaster:
     """Responsible for preparing creating queries for LLMs that involve rooms,
     odd situations etc."""
 
-    def __init__(self, map: Map):
+    def __init__(self, map: Map, grid_movement: bool = True):
         self.map = map
+        self.grid_movement = grid_movement
         self.actors: dict[str, Actor] = {}
         self.todos: dict[str, Todo] = {}
         self.item_states: dict[str, ItemState] = {}
@@ -79,6 +91,8 @@ class DungeonMaster:
             self._desc_inventory_summary(actor),
             self.room_enter(actor),
         ]
+        if self.grid_movement:
+            parts.append(self._desc_movement(actor))
 
         occurring_events = self._check_events(actor)
         for event in occurring_events:
@@ -182,6 +196,14 @@ class DungeonMaster:
         """Describe the actor health and hunger status."""
         return f"You have {actor.health} health and your hunger is at {actor.hunger}.\n"
 
+    def _desc_movement(self, actor: Actor) -> str:
+        """Remind the actor of its movement budget."""
+        return (
+            f"You may take up to {actor.max_steps} movement step(s) per turn "
+            f"({actor.steps_left} left). Moving to an orthogonal neighbouring "
+            "cell costs 1 step."
+        )
+
     def _desc_day_and_time(self):
         """Describe the current time and day. Also, remind the night"""
         base = f"It is Day {self.day} and Round {self.round}. "
@@ -203,11 +225,55 @@ class DungeonMaster:
         """Add an actor to the world at their current (or given) location."""
         if location is not None:
             actor.location = location
+
+        room = self.map.get_room(*actor.location)
+        if room is not None:
+            if not self.grid_movement:
+                actor.cell = None
+            elif actor.cell is None:
+                actor.cell = default_cell(room)
+            else:
+                x, y = actor.cell
+                if not (0 <= x < room.grid[0] and 0 <= y < room.grid[1]):
+                    raise ValueError(
+                        f"{actor.name}: cell {actor.cell} is outside the "
+                        f"{room.grid[0]}x{room.grid[1]} grid of {room.id}."
+                    )
+
         self.actors[actor.name.lower()] = actor
 
     def resolve_actor(self, character_id: str) -> Actor | None:
         """Look up a crew member by name (case-insensitive)."""
         return self.actors.get((character_id or "").lower())
+
+    def actor_cell(self, actor: Actor) -> tuple[int, int] | None:
+        """The actor's current fine-grid cell, or the room center fallback."""
+        room = self.map.get_room(*actor.location)
+        if room is None:
+            return None
+        if actor.cell is not None:
+            x, y = actor.cell
+            if 0 <= x < room.grid[0] and 0 <= y < room.grid[1]:
+                return actor.cell
+        return default_cell(room)
+
+    def item_cell(self, item: Item, room: Room) -> tuple[int, int]:
+        """The item's bottom-left-relative cell, or the room center fallback."""
+        return effective_item_cell(item, room)
+
+    def actors_within_reach(self, first: Actor, second: Actor) -> bool:
+        """Whether two actors are close enough to interact physically."""
+        if first is second or first.location != second.location:
+            return first is second
+        if not self.grid_movement:
+            return True
+        first_cell = self.actor_cell(first)
+        second_cell = self.actor_cell(second)
+        return (
+            first_cell is not None
+            and second_cell is not None
+            and cells_within_reach(first_cell, second_cell)
+        )
 
     def actors_in(self, room_id: str) -> list[Actor]:
         """Actors currently standing in the given room.
@@ -530,10 +596,26 @@ class DungeonMaster:
 
     def desc_surroundings(self, actor: Actor):
         room = self.map.get_room(*actor.location)
+        if room is None:
+            return "You are lost and cannot make out your surroundings."
+
         lines = []
         if room.includes:
             lines.append("You notice the following items here:")
-            lines += [f"- {it.id}: {it.desc}" for it in room.includes]
+            for item in room.includes:
+                if self.grid_movement:
+                    cell = self.item_cell(item, room)
+                    lines.append(
+                        f"- {item.id} at cell ({cell[0]}, {cell[1]}): "
+                        f"{item.desc}"
+                    )
+                else:
+                    lines.append(f"- {item.id}: {item.desc}")
+            if self.grid_movement:
+                lines.append(
+                    "You can interact with an item from its cell or an "
+                    "immediately neighbouring cell."
+                )
         else:
             lines.append("There are no items in this room.")
 
@@ -546,6 +628,14 @@ class DungeonMaster:
             return "You are lost and cannot determine your location."
 
         lines = [f"You are in the {room.name} ({room.id})."]
+        if self.grid_movement:
+            cell = self.actor_cell(actor)
+            if cell is not None:
+                lines.append(
+                    f"You are standing at cell ({cell[0]}, {cell[1]}) of this "
+                    f"room's {room.grid[0]}x{room.grid[1]} grid "
+                    "(x from the left wall, y from the bottom wall)."
+                )
         if self.is_hidden(actor):
             lines.append(
                 f"You are hidden inside the {self._hidden_label(actor)}."
@@ -581,16 +671,31 @@ class DungeonMaster:
         else:
             lines.append("You are alone in this room.")
 
-        reachable = [
-            self.map.get_room(*coord)
-            for coord in self.map.neighbors(*actor.location)
-        ]
-        if reachable:
+        doorways = self._doorway_lines(actor)
+        if doorways:
             lines.append("Doorways lead to these neighbouring rooms:")
-            lines += [
-                f"- {r.name} ({r.id})" for r in reachable if r is not None
-            ]
+            lines += doorways
         return "\n".join(lines)
+
+    def _doorway_lines(self, actor: Actor) -> list[str]:
+        """Describe each reachable neighbouring room and its door cells."""
+        lines: list[str] = []
+        for coord in self.map.neighbors(*actor.location):
+            room = self.map.get_room(*coord)
+            if room is None:
+                continue
+            if self.grid_movement:
+                pair = passage_cells(self.map, actor.location, coord)
+                if pair is not None:
+                    (exit_x, exit_y), (entry_x, entry_y) = pair
+                    lines.append(
+                        f"- {room.name} ({room.id}): door at cell "
+                        f"({exit_x}, {exit_y}) here, entering at "
+                        f"({entry_x}, {entry_y})."
+                    )
+                    continue
+            lines.append(f"- {room.name} ({room.id})")
+        return lines
 
     def move_actor(self, actor: Actor, room_id: str) -> str:
         """Walk an actor into an adjacent room; returns a narrative for them."""
@@ -614,20 +719,137 @@ class DungeonMaster:
 
         new_room = self.map.get_room(*target)
         actor.location = target
+        actor.cell = default_cell(new_room) if self.grid_movement else None
         return (
             f"You walk through the doorway into {new_room.name}.\n"
             + self.explain_room(new_room)
         )
 
+    def move_actor_to_cell(
+        self,
+        actor: Actor,
+        x: int | None = None,
+        y: int | None = None,
+        room_id: str | None = None,
+    ) -> str:
+        """Walk an actor to a fine-grid cell, through doors, up to its budget.
+
+        Omitting the cell (``x`` and ``y``) targets the door entry cell of a
+        neighbouring ``room_id``, so an actor can leave a room without knowing
+        the neighbour's grid.
+        """
+        current_room = self.map.get_room(*actor.location)
+        if current_room is None:
+            return "You are lost and cannot determine your location."
+
+        target_coord = actor.location
+        neighbour_coord: tuple[int, int] | None = None
+        if room_id:
+            coord = self.map.coord_of(room_id)
+            if coord is None:
+                return (
+                    f"There is no room with the id '{room_id}'.\n"
+                    + self._reachable_hint(actor)
+                )
+            if coord != actor.location:
+                if coord not in self.map.neighbors(*actor.location):
+                    return (
+                        f"The {room_id} is not a directly connected "
+                        "neighbouring room, so you cannot reach it from here."
+                        "\n" + self._reachable_hint(actor)
+                    )
+                neighbour_coord = coord
+                target_coord = coord
+
+        if (x is None) != (y is None):
+            return (
+                "Give both x and y to pick a cell, or neither of them to walk "
+                "through the door of a neighbouring room."
+            )
+
+        if x is None or y is None:
+            if neighbour_coord is None:
+                return (
+                    "Give the destination cell as x and y (counted from the "
+                    "room's bottom-left corner), or name a directly connected "
+                    "neighbouring room to walk through its door."
+                )
+            pair = passage_cells(self.map, actor.location, neighbour_coord)
+            if pair is None:
+                return (
+                    "There is no door between you and that room.\n"
+                    + self._reachable_hint(actor)
+                )
+            _, (x, y) = pair
+
+        target_room = self.map.get_room(*target_coord)
+        if target_room is None:
+            return "That destination does not exist."
+
+        width, height = target_room.grid[0], target_room.grid[1]
+        if not (0 <= x < width and 0 <= y < height):
+            return (
+                f"The {target_room.name} grid is {width}x{height}; cell "
+                f"({x}, {y}) is outside it. Coordinates start at (0, 0) in "
+                "the bottom-left corner."
+            )
+
+        start_cell = self.actor_cell(actor)
+        if start_cell is None:
+            return "You are lost and cannot determine your location."
+
+        if target_coord == actor.location and (x, y) == start_cell:
+            return (
+                f"You are already at cell ({x}, {y}) in the {target_room.name}."
+            )
+
+        if actor.steps_left <= 0:
+            return "You have no movement steps left this turn."
+
+        path = shortest_path(
+            self.map,
+            (actor.location, start_cell),
+            (target_coord, (x, y)),
+            allowed_rooms={actor.location, target_coord},
+        )
+        if path is None:
+            return (
+                "There is no walkable path from here to that cell: walls and "
+                "closed edges block the way.\n" + self._reachable_hint(actor)
+            )
+
+        total_steps = len(path) - 1
+        steps = min(total_steps, actor.steps_left)
+        actor.steps_left -= steps
+        actor.location, actor.cell = path[steps]
+        remaining = total_steps - steps
+
+        arrived_room = self.map.get_room(*actor.location)
+        arrived_cell = actor.cell
+        if remaining == 0:
+            result = (
+                f"You move {_step_count(steps)} to cell "
+                f"({arrived_cell[0]}, {arrived_cell[1]}) in the "
+                f"{arrived_room.name}."
+            )
+        else:
+            result = (
+                f"You move {_step_count(steps)} and stop at cell "
+                f"({arrived_cell[0]}, {arrived_cell[1]}) in the "
+                f"{arrived_room.name}. {_step_count(remaining)} still to go to "
+                f"reach ({x}, {y}) in the {target_room.name}."
+            )
+
+        return "\n".join(
+            [result, self.room_enter(actor), self.desc_surroundings(actor)]
+        )
+
     def _reachable_hint(self, actor: Actor) -> str:
-        reachable = [
-            self.map.get_room(*coord)
-            for coord in self.map.neighbors(*actor.location)
-        ]
-        if not reachable:
+        doorways = self._doorway_lines(actor)
+        if not doorways:
             return "There is nowhere you can move from here."
         lines = ["You can reach these neighbouring rooms:"]
-        lines += [f"- {r.name} ({r.id})" for r in reachable if r is not None]
+        lines += doorways
         return "\n".join(lines)
 
     def explain_room(self, room: Room) -> str:
@@ -635,6 +857,12 @@ class DungeonMaster:
             f"""You enter to {room.name}. There are a few items around you:\n"""
         )
         for item in room.includes:
-            explanation += f"- {item.id}: {item.desc}\n"
+            if self.grid_movement:
+                cell = self.item_cell(item, room)
+                explanation += (
+                    f"- {item.id} at cell ({cell[0]}, {cell[1]}): {item.desc}\n"
+                )
+            else:
+                explanation += f"- {item.id}: {item.desc}\n"
 
         return explanation
