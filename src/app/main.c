@@ -279,7 +279,7 @@ int main(int argc, char **argv) {
     camera.target = (Vector2){ 10.0f * CELL_SIZE, 10.0f * CELL_SIZE };
     camera.offset = (Vector2){ screenWidth / 2.0f, screenHeight / 2.0f };
     camera.zoom = fminf(screenWidth / (GRID_COLS * CELL_SIZE),
-                        screenHeight / (GRID_ROWS * CELL_SIZE)) * 0.9f;
+                        screenHeight / (GRID_ROWS * CELL_SIZE)) * 1.2f;
 
     Color wallColor = (Color){ 42, 48, 60, 255 };
     Color doorColor = (Color){ 178, 126, 67, 255 };

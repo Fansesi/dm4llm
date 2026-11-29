@@ -11,6 +11,7 @@ from openai.types.chat.chat_completion_message_function_tool_call import (
 )
 
 from dm4llm.actor import Actor
+from dm4llm.models.grid import DEFAULT_MAX_STEPS
 from dm4llm.models.primitives import Skills
 from dm4llm.models.world import Inventory
 from dm4llm.tools import TM
@@ -91,7 +92,9 @@ class Player(Actor):
         name: str = "Player",
         skills: Skills | None = None,
         inventory: Inventory | None = None,
-        location: tuple[int] = (0, 0),
+        location: tuple[int, int] = (0, 0),
+        cell: tuple[int, int] | None = None,
+        max_steps: int = DEFAULT_MAX_STEPS,
         health: int | None = 100,
         hunger: int | None = 100,
         history: list[dict] | None = None,
@@ -101,6 +104,8 @@ class Player(Actor):
             skills=skills,
             inventory=inventory,
             location=location,
+            cell=cell,
+            max_steps=max_steps,
             health=health,
             hunger=hunger,
             history=history,

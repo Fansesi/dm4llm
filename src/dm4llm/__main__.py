@@ -12,7 +12,7 @@ from dm4llm.bridge import (
 )
 from dm4llm.dm import DungeonMaster
 from dm4llm.models.scenario import Scenario
-from dm4llm.tools import TM
+from dm4llm.tools import TM, configure_movement_tools
 
 
 def parse_args():
@@ -38,6 +38,11 @@ def parse_args():
         "--disable-renderer",
         action="store_true",
         help="Whether to disable C renderer.",
+    )
+    parser.add_argument(
+        "--no-grid-movement",
+        action="store_true",
+        help="Move only between rooms instead of between grid cells.",
     )
     args = parser.parse_args()
 
@@ -72,14 +77,17 @@ def setup_logging(level: str = "DEBUG", enable_file_logging: bool = True):
     logger.debug("Logger setup completed...")
 
 
-def setup_world(scenario: Scenario) -> DungeonMaster:
+def setup_world(
+    scenario: Scenario, grid_movement: bool = True
+) -> DungeonMaster:
     """Turn persisted scenario state into live runtime state.
 
     The map and the LLM client are runtime dependencies, not scenario data: the
     map is read from the scenario's ``map_path`` and the client is built here
     (once, shared by every actor) instead of being read from the file.
     """
-    dm = DungeonMaster(scenario.load_map())
+    configure_movement_tools(grid_movement)
+    dm = DungeonMaster(scenario.load_map(), grid_movement=grid_movement)
     client = LLMClient(TM)
 
     for state in scenario.actors:
@@ -146,7 +154,9 @@ def main():
 
     # Initialization of the scenario and world
     scenario = Scenario.load(args.scenario)
-    dm = setup_world(scenario)
+    dm = setup_world(
+        scenario, grid_movement=not args.no_grid_movement
+    )
     actors = list(dm.actors.values())
     if scenario.include_tools:
         TM.include_tools(include=scenario.include_tools)
@@ -181,9 +191,10 @@ def main():
                         next_active_actor,
                     )
                     active_actor_name = next_active_actor
-                    previous_location = actor.location
+                    previous_position = (actor.location, actor.cell)
+                    actor.begin_turn()
                     play_turn(dm, actor)
-                    if actor.location != previous_location:
+                    if (actor.location, actor.cell) != previous_position:
                         state_shm = actor_state_shms.get(active_actor_name)
                         if state_shm is not None:
                             update_app(

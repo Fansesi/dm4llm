@@ -77,9 +77,32 @@ Map items may define an optional `location: [x, y]` in their room's `includes`
 list. These are fine-grid cell offsets from the room's bottom-left corner; items
 without a location share a marker at the room center.
 
+Actors start inside a room's fine grid (the room center unless the scenario sets
+`cell: [x, y]`). Movement is cell-based by default:
+
+- `move_to(x, y, room_id=None)` moves up to the actor's `max_steps` (default 3)
+  per turn. `x`/`y` use the same bottom-left-relative coordinates as item
+  locations.
+- To leave a room, call `move_to(room_id="<neighbour>")` without `x`/`y`: the
+  destination becomes that room's door entry cell, so an actor never has to know
+  the neighbour's grid. Moving into a different room always routes through the
+  door joining the two rooms; walls are impassable. Only directly connected
+  neighbouring rooms can be targeted.
+- An actor can interact with an item from the item's own cell or any of its
+  eight neighbouring cells (orthogonal or diagonal). Items two cells away are
+  out of reach.
+- `give_item`, `pickpocket` and `steal` likewise require both actors to be in
+  the same or immediately adjacent cells.
+- Players may set `max_steps` per actor in the scenario.
+
 Then, just run:
 ```bash
 uv run dm4llm -s data/scenario/scenario.json
+```
+
+Use the legacy room-only movement with:
+```bash
+uv run dm4llm -s data/scenario/scenario.json --no-grid-movement
 ```
 
 C renderer is a subprocess called from the python interpreter. You can also test
