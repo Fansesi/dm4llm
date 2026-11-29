@@ -154,9 +154,7 @@ def main():
 
     # Initialization of the scenario and world
     scenario = Scenario.load(args.scenario)
-    dm = setup_world(
-        scenario, grid_movement=not args.no_grid_movement
-    )
+    dm = setup_world(scenario, grid_movement=not args.no_grid_movement)
     actors = list(dm.actors.values())
     if scenario.include_tools:
         TM.include_tools(include=scenario.include_tools)
